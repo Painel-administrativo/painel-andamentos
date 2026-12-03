@@ -27,7 +27,7 @@ async function caso(op:{base?:boolean;invalid?:boolean;conflict?:boolean;ultimo?
  assert.ok(calls.every(c=>!c.sql.startsWith('UPDATE')),'Copying cannot mutate an existing report');
 }
 await caso();await caso({base:true,ultimo:true});await caso({ultimo:true,aberto:true});await caso({base:false});await caso({base:true,invalid:true});await caso({base:true,conflict:true});
-let version=0;
+let version=0,finalPreservado='';
 const report={id:novo,grupo_id:grupo,nome_escritorio:'CARTAXO & VILLA',inicio:'2026-10-30',fim:'2026-11-05',estado:'rascunho',versao:0,texto_editado:texto,base_relatorio_id:base};
 const itens=[{id:'item',numero:'00176810720258190000',apelido:'A',tribunal:'TJRJ',estado:'inconclusivo',consultado_em:created,erro:'Fonte indisponível',resultado:null}];
 const db={async query(sql:string,params:any[]=[]):Promise<any>{
@@ -39,7 +39,7 @@ const db={async query(sql:string,params:any[]=[]):Promise<any>{
   assert.ok(sql.includes("estado='coletando' AND base_relatorio_id IS NOT NULL"));
   return{rowCount:report.estado==='rascunho'||report.estado==='coletando'&&report.base_relatorio_id?1:0,rows:[{versao:1}]};
  }
- if(sql.startsWith('UPDATE public.painel_rel_relatorios SET estado=')){version++;return{rows:[]};}return{rows:[]};
+ if(sql.startsWith('UPDATE public.painel_rel_relatorios SET estado=')){version++;finalPreservado=params[1];return{rows:[]};}return{rows:[]};
 },release(){}};
 const pool={query:db.query,connect:async()=>db} as any;
 const app=express();app.use(express.json());registrarRelatorios(app,pool);const server=app.listen(0,'127.0.0.1');await once(server,'listening');const origin=`http://127.0.0.1:${(server.address() as any).port}`;
@@ -55,5 +55,11 @@ try{
  assert.equal((await patch()).status,200,'A copied report is editable while source queries remain pending');
  report.estado='conferido';
  assert.equal((await patch()).status,409,'Historical checked text must remain immutable');
+ report.estado='coletando';itens[0].estado='pendente';
+ assert.equal((await post({versao:0,conferido:true,inconclusivosReconhecidos:false,baseRevisada:true})).status,400,'Pending source checks cannot silently become confirmed');
+ assert.equal((await post({versao:0,conferido:true,inconclusivosReconhecidos:false,baseRevisada:true,pendentesReconhecidos:true})).status,200);
+ assert.ok(finalPreservado.startsWith(texto),'Edited text must remain intact');
+ assert.ok(finalPreservado.includes('consultas inconclusivas'),'Final copied text must disclose unfinished source checks');
+ assert.equal(itens[0].estado,'inconclusivo');
  console.log('PASS: exact customized text copy, original immutable, selected-base cutoff, normal generation, invalid source/concurrent draft rollback, separate fresh updates, portfolio changes and mandatory review of reused content.');
 }finally{server.close();server.closeAllConnections();}
