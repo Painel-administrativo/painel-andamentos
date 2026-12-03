@@ -6,6 +6,7 @@ export async function executarLotesAndamentos(plano:PlanoAndamentos,op:{consulta
   const novo=aplicarLoteAndamentos(p,resposta);
   // Only acknowledge a complete, validated response; persistence precedes advancement.
   op.salvar(novo);p=novo;op.progresso(p);
+  if((resposta as any)?.pausado)throw Error((resposta as any).mensagem||'DataJud temporariamente indisponível. Aguarde antes de retomar.');
   if(p.cursor<p.ids.length&&!op.parar())await op.esperar?.();
  }
  return p;

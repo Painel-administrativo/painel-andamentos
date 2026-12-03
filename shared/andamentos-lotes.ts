@@ -10,8 +10,9 @@ export function novoPlanoAndamentos(ids:number[],modo:PlanoAndamentos['modo'],id
  return planoAndamentosSchema.parse({versao:1,id,modo,ids:Array.from(new Set(ids)),cursor:0,ok:0,naoEncontrado:0,erro:0,segundoGrau:0,removidos:0,falhas:[],iniciadaEm:agora,atualizadaEm:agora});
 }
 export function aplicarLoteAndamentos(plano:PlanoAndamentos,resposta:unknown,agora=new Date().toISOString()):PlanoAndamentos{
- const r=z.object({resultados:z.array(resultadoAndamento).max(TAMANHO_LOTE_ANDAMENTOS)}).parse(resposta);
- const esperados=plano.ids.slice(plano.cursor,plano.cursor+TAMANHO_LOTE_ANDAMENTOS);
+ const r=z.object({resultados:z.array(resultadoAndamento).max(TAMANHO_LOTE_ANDAMENTOS),pausado:z.boolean().optional()}).parse(resposta);
+ const completos=plano.ids.slice(plano.cursor,plano.cursor+TAMANHO_LOTE_ANDAMENTOS);
+ const esperados=r.pausado?completos.slice(0,r.resultados.length):completos;
  if(r.resultados.length!==esperados.length||new Set(r.resultados.map(x=>x.id)).size!==esperados.length||r.resultados.some(x=>!esperados.includes(x.id)))throw Error('Resposta do lote incompleta ou com processos diferentes. Atualize o painel antes de retomar.');
  const p={...plano,falhas:[...plano.falhas],cursor:plano.cursor+esperados.length,atualizadaEm:agora};
  for(const x of r.resultados){if(x.status==='ok')p.ok++;else if(x.status==='nao_encontrado')p.naoEncontrado++;else if(x.status==='2o_grau')p.segundoGrau++;else if(x.status==='removido')p.removidos++;else{p.erro++;p.falhas.push(x.id);}}
