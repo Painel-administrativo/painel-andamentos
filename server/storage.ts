@@ -1,3 +1,4 @@
+import {tenantPool} from './tenant-context';
 import { Pool } from "pg";
 import supabaseCA from "./certs/prod-ca-2021.crt";
 import type {
@@ -25,7 +26,7 @@ if (!DATABASE_URL) {
 // Verify both the certificate chain and host, including the official Supabase CA.
 const databaseUrl = new URL(DATABASE_URL);
 ["sslmode", "sslrootcert", "sslcert", "sslkey"].forEach(key => databaseUrl.searchParams.delete(key));
-export const pool = new Pool({
+export const systemPool = new Pool({
   connectionString: databaseUrl.toString(),
   ssl: { rejectUnauthorized: true, ca: supabaseCA },
   max: 3,
@@ -33,10 +34,12 @@ export const pool = new Pool({
   connectionTimeoutMillis: 10_000,
 });
 
-pool.on("error", (err) => {
+systemPool.on("error", (err) => {
   // Não derruba o processo — só loga. O próximo checkout tentará reconectar.
   console.error("[pg pool] erro idle:", err.message);
 });
+
+export const pool = tenantPool(systemPool);
 
 // ============================================================
 // Tipos crus (rowset do Postgres) e mapeamento pro schema camelCase
@@ -371,7 +374,7 @@ export class PgStorage implements IStorage {
            tipo_comunicacao, tipo_documento, nome_orgao, nome_classe,
            texto, link, numero_comunicacao, raw_json
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (hash) DO NOTHING`,
+         ON CONFLICT DO NOTHING`,
         [
           processoId,
           it.hash,

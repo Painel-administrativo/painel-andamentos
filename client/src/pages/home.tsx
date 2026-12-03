@@ -1,3 +1,5 @@
+import {Usuarios} from '@/components/Usuarios';
+import {useAuth} from '@/components/AuthGate';
 import {Contatos} from "@/components/Contatos";
 import {useAndamentosLotes,resumoLotes} from "@/hooks/use-andamentos-lotes";
 import { RelatoriosEscritorios } from "@/components/RelatoriosEscritorios";
@@ -64,10 +66,12 @@ const TRINTA_DIAS = 30 * 24 * 60 * 60 * 1000;
 const REGEX_VISITA = /\[(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})\]\s*Visitado/i;
 
 export default function Home() {
+  const isAdmin=useAuth().user?.role==='admin';
+
   const { toast } = useToast();
   const { theme, toggle } = useTheme();
 
-  const [aba, setAba] = useState<"painel" | "processos" | "publicacoes" | "logs" | "calendario" | "relatorios" | "contatos">("painel");
+  const [aba, setAba] = useState<"painel" | "processos" | "publicacoes" | "logs" | "calendario" | "relatorios" | "contatos" | "usuarios">("painel");
   const [busca, setBusca] = useState("");
   const [filtroTribunal, setFiltroTribunal] = useState<"Todos" | "TJRJ" | "TRF2" | "TRT1" | "TJSP" | "TJRS">("Todos");
   const [soRecentes, setSoRecentes] = useState(false);
@@ -398,7 +402,7 @@ export default function Home() {
         {/* Barra de controle */}
         <div className="flex flex-col gap-3 mb-5">
           <Tabs className="min-w-0 w-full" value={aba} onValueChange={(v) => setAba(v as any)}>
-            <TabsList className="h-auto min-h-10 w-full grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-7">
+            <TabsList className="h-auto min-h-10 w-full grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-8">
               <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="painel" data-testid="tab-painel">
                 Painel de andamentos
               </TabsTrigger>
@@ -415,11 +419,11 @@ export default function Home() {
               <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="logs" data-testid="tab-logs">Histórico DJEN</TabsTrigger>
               <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="calendario">Calendário e suspensões</TabsTrigger>
               <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="relatorios">Relatórios</TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="contatos">Contatos</TabsTrigger>
+              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="contatos">Contatos</TabsTrigger>{isAdmin&&<TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="usuarios">Usuários</TabsTrigger>}
             </TabsList>
           </Tabs>
 
-          <div className={aba === "contatos" ? "hidden" : "flex flex-wrap items-center gap-2"}>
+          <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "flex flex-wrap items-center gap-2"}>
             <Button
               variant="outline"
               size="sm"
@@ -505,7 +509,7 @@ export default function Home() {
         <div hidden={aba !== "logs"}><HistoricoDjen /></div>
 
         {/* Aba "Publicações" — substitui a tabela toda */}
-        {aba === "contatos" ? <Contatos /> : aba === "relatorios" ? <RelatoriosEscritorios /> : aba === "calendario" ? <CalendarioSuspensoes /> : aba === "logs" ? null : aba === "publicacoes" ? (
+        {aba === "usuarios" && isAdmin ? <Usuarios /> : aba === "contatos" ? <Contatos /> : aba === "relatorios" ? <RelatoriosEscritorios /> : aba === "calendario" ? <CalendarioSuspensoes /> : aba === "logs" ? null : aba === "publicacoes" ? (
           <CardPublicacoes />
         ) : semProcessos ? (
           <EmptyState onAdd={() => setAddOpen(true)} onBulk={() => setBulkOpen(true)} />
@@ -630,7 +634,7 @@ export default function Home() {
                     <LinhaProcesso
                       key={p.id}
                       p={p}
-                      aba={aba}
+                      aba={aba==='painel'?'painel':'processos'}
                       expandido={expandido === p.id}
                       onToggle={() => handleToggleExpandido(p.id)}
                       onEdit={() => {

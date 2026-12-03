@@ -1,3 +1,4 @@
+import {currentActor} from './tenant-context';
 import {DatajudTemporario} from './datajud-transporte';
 import type {Express} from 'express';
 import type {Pool} from 'pg';
@@ -145,7 +146,7 @@ export function registrarRelatorios(app:Express,pool:Pool) {
    const fonte='Fonte: Conselho Nacional de Justiça (CNJ) — Base Nacional de Dados do Poder Judiciário (DataJud), API Pública.';
    if(!texto.includes(fonte))texto+='\n\n'+fonte;
    if(itens.some(i=>i.estado==='inconclusivo'))texto+='\n\nAtenção: este relatório contém consultas inconclusivas. Elas não permitem afirmar ausência de novos andamentos.';
-   await db.query(`UPDATE public.painel_rel_relatorios SET estado='conferido',texto_final=$2,conferido_em=now(),conferido_por=$3,versao=versao+1 WHERE id=$1`,[id,texto,process.env.AUTH_ADMIN_ID||'administrador']);
+   await db.query(`UPDATE public.painel_rel_relatorios SET estado='conferido',texto_final=$2,conferido_em=now(),conferido_por=$3,versao=versao+1 WHERE id=$1`,[id,texto,currentActor()?.uid||process.env.AUTH_ADMIN_ID||'administrador']);
    await db.query('COMMIT');res.json({ok:true});
   }catch(e){await db.query('ROLLBACK');fail(res,e);}finally{db.release();}
  });
