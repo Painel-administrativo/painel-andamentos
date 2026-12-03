@@ -1,3 +1,4 @@
+import {registrarPausaDatajud,verificarPausaDatajud} from '@/lib/datajud-pausa';
 import {useEffect,useRef,useState} from 'react';
 import {novoPlanoAndamentos,planoAndamentosSchema,type PlanoAndamentos} from '@shared/andamentos-lotes';
 import {executarLotesAndamentos} from '@/lib/andamentos-lotes';
@@ -14,11 +15,12 @@ export function useAndamentosLotes(aoParar:()=>void){
   if(busy.current)return;
   busy.current=true;stop.current=false;setErro(null);setExecutando(true);
   async function run(){
+   verificarPausaDatajud();
    const salvo=ler();const p=ids?novoPlanoAndamentos(ids,modo,crypto.randomUUID()):salvo;
    if(!p)throw Error('Não há atualização salva para retomar.');
    await executarLotesAndamentos(p,{salvar,progresso:p=>{if(mounted.current)setPlano(p);},parar:()=>stop.current,
-    consultar:async ids=>{const r=await apiRequest('POST','/api/processos/atualizar',{ids},AbortSignal.timeout(45000));return r.json();},
-    esperar:()=>new Promise(r=>setTimeout(r,300))});
+    consultar:async ids=>{const r=await apiRequest('POST','/api/processos/atualizar',{ids},AbortSignal.timeout(45000));const p=await r.json();if(p.pausado)registrarPausaDatajud(p.esperaSegundos);return p;},
+    esperar:()=>new Promise(r=>setTimeout(r,3000))});
   }
   try{
    if(navigator.locks){await navigator.locks.request('painel-andamentos:lotes',{ifAvailable:true},async lock=>{if(!lock)throw Error('Outra aba está atualizando os andamentos. Aguarde ou pause naquela aba.');await run();});}

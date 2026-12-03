@@ -1,3 +1,4 @@
+import {DatajudTemporario} from './datajud-transporte';
 import type {Express} from 'express';
 import type {Pool} from 'pg';
 import {randomUUID} from 'node:crypto';
@@ -9,10 +10,15 @@ const uuid=z.string().uuid();
 const grupoInput=z.object({nome:z.string().trim().min(3).max(120),numeros:z.array(z.string().transform(n=>n.replace(/\D/g,'')).pipe(z.string().length(20))).min(1).max(100)}).strict();
 const periodoInput=z.object({inicio:z.string().refine(dataValida),fim:z.string().refine(dataValida)}).strict().refine(v=>v.inicio<=v.fim&&Date.parse(v.fim)-Date.parse(v.inicio)<=30*86400000&&v.fim<=periodoSemanal().fim,'Período inválido; use até 31 dias e não inclua datas futuras.');
 const selectReport=`SELECT r.*,to_char(r.inicio,'YYYY-MM-DD') AS inicio,to_char(r.fim,'YYYY-MM-DD') AS fim FROM public.painel_rel_relatorios r`;
-export async function criarRelatorio(pool:Pool,grupo:string,periodo:z.infer<typeof periodoInput>,baseId?:string) {
+export async function criarRelatorio(pool:Pool,grupo:string,periodo:z.infer<typeof periodoInput>,baseId?:string,ultimo=false) {
  const db=await pool.connect();try{
   await db.query('BEGIN');
   const g=(await db.query('SELECT nome FROM public.painel_rel_grupos WHERE id=$1 FOR UPDATE',[grupo])).rows[0];if(!g)throw Error('Escritório não encontrado.');
+  if(ultimo){
+   const aberto=(await db.query("SELECT id FROM public.painel_rel_relatorios WHERE grupo_id=$1 AND estado IN('coletando','rascunho') ORDER BY criado_em DESC LIMIT 1",[grupo])).rows[0];
+   if(aberto){await db.query('COMMIT');return {id:aberto.id,existente:true};}
+   baseId=(await db.query("SELECT id FROM public.painel_rel_relatorios WHERE grupo_id=$1 AND estado='conferido' ORDER BY conferido_em DESC,id DESC LIMIT 1",[grupo])).rows[0]?.id;
+  }
   let base:any=null;
   if(baseId){base=(await db.query(`SELECT id,texto_final,conferido_em FROM public.painel_rel_relatorios WHERE id=$1 AND grupo_id=$2 AND estado='conferido' FOR SHARE`,[uuid.parse(baseId),grupo])).rows[0];
    if(!base||!base.conferido_em||typeof base.texto_final!=='string'||base.texto_final.length<20)throw Error('Escolha um relatório conferido deste escritório, com texto preservado.');
@@ -34,24 +40,30 @@ export async function coletarRelatorio(pool:Pool,id:string,consultar=consultarFo
   await db.query('BEGIN');report=(await db.query(`${selectReport} WHERE r.id=$1 FOR UPDATE`,[id])).rows[0];
   if(!report||report.estado!=='coletando')throw Error('Este relatório não está em coleta. Atualize a tela.');
   const tentativa=randomUUID();
-  itens=(await db.query(`WITH proximos AS (SELECT id FROM public.painel_rel_itens WHERE relatorio_id=$1 AND (estado='pendente' OR (estado='consultando' AND consulta_iniciada<now()-interval '90 seconds')) ORDER BY numero LIMIT 3 FOR UPDATE SKIP LOCKED)
+  itens=(await db.query(`WITH proximos AS (SELECT id FROM public.painel_rel_itens WHERE relatorio_id=$1 AND (estado='pendente' OR (estado='consultando' AND consulta_iniciada<now()-interval '90 seconds')) ORDER BY numero LIMIT 1 FOR UPDATE SKIP LOCKED)
    UPDATE public.painel_rel_itens SET estado='consultando',tentativa=$2,consulta_iniciada=now() WHERE id IN(SELECT id FROM proximos) RETURNING *`,[id,tentativa])).rows;
   await db.query('COMMIT');
  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
- await Promise.all(itens.map(async item=>{
+ let pausa:DatajudTemporario|null=null;
+ for(const item of itens){
   try{
    const fonte=await consultar(item.numero,item.tribunal);
    const resultado=compararFonte(fonte,item.referencia,report.inicio,report.fim);
    await pool.query(`UPDATE public.painel_rel_itens i SET estado='ok',resultado=$3,snapshot=$4,consultado_em=now(),erro=NULL
     WHERE i.id=$1 AND i.tentativa=$2 AND i.estado='consultando' AND EXISTS(SELECT 1 FROM public.painel_rel_relatorios r WHERE r.id=i.relatorio_id AND r.estado='coletando')`,[item.id,item.tentativa,resultado,fonte.raw]);
   }catch(e){
+   if(e instanceof DatajudTemporario){
+    pausa=e;
+    await pool.query("UPDATE public.painel_rel_itens SET estado='pendente',tentativa=NULL,consulta_iniciada=NULL WHERE id=$1 AND tentativa=$2 AND estado='consultando'",[item.id,item.tentativa]);
+    break;
+   }
    const msg=e instanceof Error&&/^(A fonte|Processo |Consulta |Resposta |Histórico |Mais de |Tribunal )/.test(e.message)?e.message:'Não foi possível concluir a consulta ao DataJud. Conferir diretamente no tribunal.';
    await pool.query(`UPDATE public.painel_rel_itens i SET estado='inconclusivo',consultado_em=now(),erro=$3 WHERE i.id=$1 AND i.tentativa=$2 AND i.estado='consultando' AND EXISTS(SELECT 1 FROM public.painel_rel_relatorios r WHERE r.id=i.relatorio_id AND r.estado='coletando')`,[item.id,item.tentativa,msg.slice(0,500)]);
   }
- }));
+ }
  await pool.query(`UPDATE public.painel_rel_relatorios r SET estado='rascunho' WHERE r.id=$1 AND r.estado='coletando' AND NOT EXISTS(SELECT 1 FROM public.painel_rel_itens i WHERE i.relatorio_id=r.id AND i.estado IN('pendente','consultando'))`,[id]);
  const progresso=(await pool.query(`SELECT count(*)::integer AS total,count(*) FILTER(WHERE estado IN('ok','inconclusivo'))::integer AS concluidos FROM public.painel_rel_itens WHERE relatorio_id=$1`,[id])).rows[0];
- return {...progresso,finalizado:progresso.total===progresso.concluidos,aguardando:itens.length===0&&progresso.total!==progresso.concluidos};
+ return {...progresso,pausado:!!pausa,mensagem:pausa?.message,esperaSegundos:pausa?.esperaSegundos,finalizado:progresso.total===progresso.concluidos,aguardando:itens.length===0&&progresso.total!==progresso.concluidos};
 }
 async function itensRelatorio(pool:Pool,id:string):Promise<ItemRelatorio[]> {
  return (await pool.query(`SELECT id,numero,apelido,tribunal,estado,consultado_em,erro,resultado FROM public.painel_rel_itens WHERE relatorio_id=$1 ORDER BY numero`,[id])).rows;
@@ -86,6 +98,9 @@ export function registrarRelatorios(app:Express,pool:Pool) {
   const r=await pool.query(`SELECT id,nome_escritorio,to_char(inicio,'YYYY-MM-DD') AS inicio,to_char(fim,'YYYY-MM-DD') AS fim,estado,criado_em,conferido_em,copiado_em FROM public.painel_rel_relatorios WHERE grupo_id=$1 ORDER BY criado_em DESC LIMIT 20 OFFSET $2`,[grupo,(pagina-1)*20]);
   const total=(await pool.query('SELECT count(*)::integer AS n FROM public.painel_rel_relatorios WHERE grupo_id=$1',[grupo])).rows[0].n;res.json({items:r.rows,total});
  }catch(e){fail(res,e);}});
+ app.post('/api/relatorios/grupos/:id/preparar',async(req,res)=>{try{
+  res.json(await criarRelatorio(pool,uuid.parse(req.params.id),periodoInput.parse(req.body),undefined,true));
+ }catch(e){fail(res,e);}});
  app.post('/api/relatorios/grupos/:id/gerar',async(req,res)=>{try{const id=uuid.parse(req.params.id),periodo=periodoInput.parse(req.body);res.json(await criarRelatorio(pool,id,periodo));}catch(e){fail(res,e);}});
  app.post('/api/relatorios/:id/usar-como-base',async(req,res)=>{try{
   const id=uuid.parse(req.params.id),periodo=periodoInput.parse(req.body);
@@ -108,7 +123,7 @@ export function registrarRelatorios(app:Express,pool:Pool) {
  }catch(e){fail(res,e);}});
  app.patch('/api/relatorios/:id/texto',async(req,res)=>{try{
   const id=uuid.parse(req.params.id),v=z.object({texto:z.string().trim().min(20).max(200000),versao:z.number().int().nonnegative()}).strict().parse(req.body);
-  const r=await pool.query(`UPDATE public.painel_rel_relatorios SET texto_editado=$2,versao=versao+1 WHERE id=$1 AND estado='rascunho' AND versao=$3 RETURNING versao`,[id,v.texto,v.versao]);
+  const r=await pool.query(`UPDATE public.painel_rel_relatorios SET texto_editado=$2,versao=versao+1 WHERE id=$1 AND (estado='rascunho' OR (estado='coletando' AND base_relatorio_id IS NOT NULL)) AND versao=$3 RETURNING versao`,[id,v.texto,v.versao]);
   if(!r.rowCount){res.status(409).json({error:'Este relatório foi alterado ou já conferido. Recarregue antes de editar.'});return;}res.json(r.rows[0]);
  }catch(e){fail(res,e);}});
  app.post('/api/relatorios/:id/conferir',async(req,res)=>{

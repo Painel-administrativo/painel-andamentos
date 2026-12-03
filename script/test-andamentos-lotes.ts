@@ -1,9 +1,14 @@
+import {registrarPausaDatajud,verificarPausaDatajud} from '../client/src/lib/datajud-pausa';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import express from 'express';
 import {novoPlanoAndamentos,aplicarLoteAndamentos,planoAndamentosSchema} from '../shared/andamentos-lotes';
 import {executarLotesAndamentos} from '../client/src/lib/andamentos-lotes';
 import {consultarFonteAndamentos,processarLoteAndamentos,registrarLotesAndamentos} from '../server/andamentos-lotes';
+const browserStorage=new Map<string,string>();
+Object.defineProperty(globalThis,'localStorage',{value:{getItem:(k:string)=>browserStorage.get(k)??null,setItem:(k:string,v:string)=>browserStorage.set(k,v)},configurable:true});
+registrarPausaDatajud(120);assert.throws(verificarPausaDatajud,/Aguarde/);
+browserStorage.clear();verificarPausaDatajud();
 const uuid='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 const initial=novoPlanoAndamentos([1,2,3,4,5,6,7],'pendentes',uuid);
 let saved=initial,paused=false;const batches:number[][]=[];
@@ -24,11 +29,23 @@ assert.equal((await consultarFonteAndamentos(num,'TJRJ','test',async()=>Response
 for(const payload of [{},{hits:{total:{value:1},hits:[]}},{hits:{total:{value:1},hits:[{_source:{numeroProcesso:'outro'}}]}}])assert.equal((await consultarFonteAndamentos(num,'TJRJ','test',async()=>Response.json(payload))).status,'erro');
 assert.equal((await consultarFonteAndamentos(num,'TJRJ','test',async()=>new Response('',{status:524}))).status,'erro');
 assert.equal((await consultarFonteAndamentos(num,'TJRJ','test',async(_u,init)=>new Promise((_resolve,reject)=>{const timer=setTimeout(()=>reject(Error('fallback')),100);init!.signal!.addEventListener('abort',()=>{aborted=true;clearTimeout(timer);reject(Error('timeout'));});}),1)).status,'erro');assert.ok(aborted);
+// Rate limiting must stop before consulting the rest; resume starts at the blocked ID.
+let rateCalls=0;
+const limited=await consultarFonteAndamentos(num,'TJRJ','test',async()=>{rateCalls++;return new Response(null,{status:429,headers:{'retry-after':'120'}});});
+assert.equal(limited.esperaSegundos,120);assert.equal(rateCalls,1);
+const partial=aplicarLoteAndamentos(initial,{pausado:true,resultados:[{id:1,status:'ok'}]});
+assert.equal(partial.cursor,1);assert.equal(partial.erro,0);
+let pausedPlan=initial;
+await assert.rejects(()=>executarLotesAndamentos(initial,{consultar:async()=>({pausado:true,mensagem:'Aguarde a fonte',resultados:[]}),salvar:p=>{pausedPlan=p;},progresso:()=>{},parar:()=>false}),/Aguarde/);
+assert.equal(pausedPlan.cursor,0,'An unconfirmed ID must remain available for resume');
 let queries=0;const requested:number[]=[];const persisted:number[]=[];
 const db={async query(sql:string,values:any[]=[]){queries++;assert.ok(!sql.includes('dados_json'),'Batch selection must not load every snapshot');if(sql.includes('WHERE id=ANY')){requested.push(...values[0]);return{rows:[{id:'1',numero:num,tribunal:'TJRJ'},{id:'2',numero:'00131997920268190000',tribunal:'TJRJ'}].filter(p=>values[0].includes(Number(p.id)))};}return{rows:[]};}};
 const consult=async(_numero:string,_tribunal:string)=>({status:'nao_encontrado' as const});
 const save=async(id:number)=>{persisted.push(id);};
 const batch=await processarLoteAndamentos([1,2,3],db,consult,save);assert.deepEqual(requested,[1,2,3]);assert.deepEqual(batch.resultados.map(r=>r.status),['nao_encontrado','2o_grau','removido']);assert.deepEqual(persisted,[1,2]);
+let sourceCalls=0;
+const stopped=await processarLoteAndamentos([1,2,3],db,async()=>{sourceCalls++;return limited;},save);
+assert.ok(stopped.pausado);assert.equal(sourceCalls,1);assert.equal(stopped.resultados.length,0);
 const failed=await processarLoteAndamentos([1],db,consult,async()=>{throw Error('db');});assert.equal(failed.erro,1);
 await assert.rejects(()=>processarLoteAndamentos([1,2,3,4],db,consult,save));
 const app=express();app.use(express.json());registrarLotesAndamentos(app,db,consult,save);const server=app.listen(0,'127.0.0.1');await once(server,'listening');const base=`http://127.0.0.1:${(server.address() as any).port}`;
