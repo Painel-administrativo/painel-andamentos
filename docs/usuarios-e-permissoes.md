@@ -14,7 +14,7 @@ A coleta diária autenticada por token de automação opera no servidor sobre as
 
 ## Publicação
 
-1. Aplicar `scripts/usuarios-isolamento.sql` (aditivo e compatível com a versão anterior).
+1. Aplicar `scripts/usuarios-isolamento.sql` (aditivo e compatível com a versão anterior) e `scripts/usuarios-politicas.sql` (avaliação única dos parâmetros da sessão e políticas de escrita explícitas do calendário).
 2. Publicar o backend e o cliente novos; verificar CI, deploy e acesso protegido.
 3. Aplicar `scripts/usuarios-unicidade.sql`, removendo os índices únicos globais já substituídos por índices por conta. O servidor novo usa ON CONFLICT sem alvo para publicações e é compatível com as duas etapas.
 4. Verificar em transação com rollback leitura/escrita entre contas, vínculos cruzados negados, uso do mesmo CNJ/telefone em contas distintas e preservação dos totais. Conferir os alertas do banco.

@@ -1,0 +1,21 @@
+-- Avoid per-row evaluation of request settings and overlapping read policies.
+ALTER POLICY painel_isolamento ON public.processos USING(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid)) WITH CHECK(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid));
+ALTER POLICY painel_isolamento ON public.painel_contatos USING(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid)) WITH CHECK(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid));
+ALTER POLICY painel_isolamento ON public.painel_rel_grupos USING(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid)) WITH CHECK(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid));
+ALTER POLICY painel_isolamento ON public.painel_djen_logs USING(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid)) WITH CHECK(owner_uid=(SELECT NULLIF(current_setting('app.user_id',true),'')::uuid));
+DROP POLICY painel_cal_admin ON public.painel_cal_documentos;
+CREATE POLICY painel_cal_inserir ON public.painel_cal_documentos FOR INSERT TO painel_usuario WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_atualizar ON public.painel_cal_documentos FOR UPDATE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true') WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_excluir ON public.painel_cal_documentos FOR DELETE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true');
+DROP POLICY painel_cal_admin ON public.painel_cal_propostas;
+CREATE POLICY painel_cal_inserir ON public.painel_cal_propostas FOR INSERT TO painel_usuario WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_atualizar ON public.painel_cal_propostas FOR UPDATE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true') WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_excluir ON public.painel_cal_propostas FOR DELETE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true');
+DROP POLICY painel_cal_admin ON public.painel_cal_revisoes;
+CREATE POLICY painel_cal_inserir ON public.painel_cal_revisoes FOR INSERT TO painel_usuario WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_atualizar ON public.painel_cal_revisoes FOR UPDATE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true') WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_excluir ON public.painel_cal_revisoes FOR DELETE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true');
+DROP POLICY painel_cal_admin ON public.painel_cal_consultas;
+CREATE POLICY painel_cal_inserir ON public.painel_cal_consultas FOR INSERT TO painel_usuario WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_atualizar ON public.painel_cal_consultas FOR UPDATE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true') WITH CHECK((SELECT current_setting('app.is_admin',true))='true');
+CREATE POLICY painel_cal_excluir ON public.painel_cal_consultas FOR DELETE TO painel_usuario USING((SELECT current_setting('app.is_admin',true))='true');
