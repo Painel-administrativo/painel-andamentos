@@ -46,7 +46,7 @@ jobs:
         run: node --import tsx script/test-andamentos-lotes.ts
 
       - name: Testes de autenticação
-        run: npx tsx script/test-production-auth.ts
+        run: node --import tsx script/test-production-auth.ts && node --import tsx script/test-multiuser-auth.ts && node --import tsx script/test-tenant-pool.ts
 
       - name: Testes da integração Meta WhatsApp
         run: node --import tsx script/test-meta-whatsapp.ts

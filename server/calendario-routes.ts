@@ -1,3 +1,4 @@
+import {currentActor} from './tenant-context';
 import type {Express} from "express";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
@@ -103,7 +104,7 @@ export function registrarCalendario(app:Express,pool:Pool) {
  app.post("/api/calendario/importar",(req,res)=>void importar(req,res));
  app.post("/api/calendario/coletar",(req,res)=>void importar(req,res,true));
  app.post("/api/calendario/propostas/:id/revisar",async(req,res)=>{
-  try{const id=uuid.parse(req.params.id);const input=revisaoSchema.parse(req.body);res.json(await revisar(pool,id,input,process.env.AUTH_ADMIN_ID||"administrador"));}catch(e){erro(res,e);}
+  try{const id=uuid.parse(req.params.id);const input=revisaoSchema.parse(req.body);res.json(await revisar(pool,id,input,currentActor()?.uid||process.env.AUTH_ADMIN_ID||"administrador"));}catch(e){erro(res,e);}
  });
  app.post("/api/calendario/documentos/:id/propostas",async(req,res)=>{
   try{

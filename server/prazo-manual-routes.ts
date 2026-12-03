@@ -1,3 +1,4 @@
+import {currentActor} from './tenant-context';
 import type {Express} from 'express';
 import type {Pool} from 'pg';
 import {z} from 'zod';
@@ -35,6 +36,6 @@ export function registrarAjustePrazo(app:Express,pool:Pool){
   const r=await pool.query(`SELECT id,versao,to_char(anterior,'YYYY-MM-DD') AS anterior,to_char(nova,'YYYY-MM-DD') AS nova,justificativa,calculo_automatico,autor,ja_informada,criado_em FROM public.painel_prazo_ajustes WHERE publicacao_id=$1 ORDER BY versao DESC LIMIT 100`,[id]);res.json({items:r.rows});
  }catch{res.status(503).json({error:'Histórico indisponível. Tente novamente.'});}});
  app.patch('/api/publicacoes/:id/prazo-manual',async(req,res)=>{try{
-  res.json(await ajustarPrazo(pool,idSchema.parse(req.params.id),ajustePrazoSchema.parse(req.body),process.env.AUTH_ADMIN_ID||'administrador'));
+  res.json(await ajustarPrazo(pool,idSchema.parse(req.params.id),ajustePrazoSchema.parse(req.body),currentActor()?.uid||process.env.AUTH_ADMIN_ID||'administrador'));
  }catch(e){res.status(e instanceof AjusteErro?e.status:e instanceof z.ZodError?400:503).json({error:e instanceof AjusteErro?e.message:e instanceof z.ZodError?'Informe uma data válida e justificativa de 10 a 1500 caracteres.':'Não foi possível salvar o ajuste. Tente novamente.'});}});
 }
