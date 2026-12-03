@@ -128,13 +128,19 @@ export function registrarRelatorios(app:Express,pool:Pool) {
  }catch(e){fail(res,e);}});
  app.post('/api/relatorios/:id/conferir',async(req,res)=>{
   const db=await pool.connect();try{
-   const id=uuid.parse(req.params.id),v=z.object({versao:z.number().int().nonnegative(),conferido:z.literal(true),inconclusivosReconhecidos:z.boolean(),baseRevisada:z.boolean().optional()}).strict().parse(req.body);
+   const id=uuid.parse(req.params.id),v=z.object({versao:z.number().int().nonnegative(),conferido:z.literal(true),inconclusivosReconhecidos:z.boolean(),baseRevisada:z.boolean().optional(),pendentesReconhecidos:z.boolean().optional()}).strict().parse(req.body);
    await db.query('BEGIN');const r=(await db.query(`${selectReport} WHERE r.id=$1 FOR UPDATE`,[id])).rows[0];
-   if(!r||r.estado!=='rascunho'||r.versao!==v.versao)throw Error('Relatório alterado ou já conferido. Recarregue a prévia.');
+   if(!r||!['rascunho','coletando'].includes(r.estado)||r.versao!==v.versao)throw Error('Relatório alterado ou já conferido. Recarregue a prévia.');
    if(r.base_relatorio_id&&!v.baseRevisada)throw Error('Confirme que revisou o período, os dados antigos e incorporou as atualizações ao texto reaproveitado.');
-   const itens=(await db.query('SELECT * FROM public.painel_rel_itens WHERE relatorio_id=$1 ORDER BY numero',[id])).rows;
-   if(itens.some(i=>['pendente','consultando'].includes(i.estado)))throw Error('Conclua a coleta antes da conferência.');
+   const itens=(await db.query('SELECT * FROM public.painel_rel_itens WHERE relatorio_id=$1 ORDER BY numero FOR UPDATE',[id])).rows;
+   const pendentes=itens.filter(i=>['pendente','consultando'].includes(i.estado));
+   if(pendentes.length&&!v.pendentesReconhecidos)throw Error('Conclua as consultas ou reconheça expressamente a finalização com consultas inconclusivas.');
+   if(r.estado==='coletando'&&typeof r.texto_editado!=='string')throw Error('Salve o texto revisado antes de finalizar sem concluir as consultas.');
    if(itens.some(i=>i.estado==='inconclusivo')&&!v.inconclusivosReconhecidos)throw Error('Reconheça expressamente as consultas inconclusivas antes de confirmar.');
+   if(pendentes.length){
+    await db.query("UPDATE public.painel_rel_itens SET estado='inconclusivo',tentativa=NULL,consulta_iniciada=NULL,erro='Consulta não concluída; finalização com pendências reconhecida pelo responsável.' WHERE relatorio_id=$1 AND estado IN('pendente','consultando')",[id]);
+    for(const item of pendentes)item.estado='inconclusivo';
+   }
    let texto=r.texto_editado??gerarTexto(r,itens);
    const fonte='Fonte: Conselho Nacional de Justiça (CNJ) — Base Nacional de Dados do Poder Judiciário (DataJud), API Pública.';
    if(!texto.includes(fonte))texto+='\n\n'+fonte;
