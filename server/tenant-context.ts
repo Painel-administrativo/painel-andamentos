@@ -11,7 +11,7 @@ export function tenantPool(base:Pool):Pool {
   const raw=await base.connect();let closed=false,destroy=false;
   try{
    await raw.query('BEGIN');
-   await raw.query('SET LOCAL ROLE painel_usuario');
+   await raw.query(actor.role==='admin'?'SET LOCAL ROLE painel_usuario':'SET LOCAL ROLE painel_cliente');
    await raw.query("SELECT set_config('app.user_id',$1,true),set_config('app.is_admin',$2,true)",[actor.uid,String(actor.role==='admin')]);
   }catch(e){await raw.query('ROLLBACK').catch(()=>{});raw.release(true);throw e;}
   return new Proxy(raw,{get(target,key){

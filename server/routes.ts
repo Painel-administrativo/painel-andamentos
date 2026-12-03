@@ -1,3 +1,5 @@
+import {permitirOperacaoPortal} from './portal-policy';
+import {registrarPortal} from './portal-routes';
 import {accessRepository,registrarUsuarios} from './usuarios';
 import {currentActor} from './tenant-context';
 import {registrarContatos} from "./contatos-routes";
@@ -123,17 +125,10 @@ export async function registerRoutes(
 
   registrarUsuarios(app,systemPool);
   app.use('/api',(req,res,next)=>{
-   const actor=currentActor();
-   if(actor?.role!=='admin'){
-    const path=req.originalUrl.split('?')[0];
-    if((path.startsWith('/api/calendario')&&!['GET','HEAD'].includes(req.method))||
-       path==='/api/whatsapp/testar-conexao'||(req.method==='POST'&&/^\/api\/publicacoes\/[^/]+\/whatsapp$/.test(path))){
-     res.status(403).json({error:'Operação reservada à administração nesta etapa. Para WhatsApp, utilize a cópia manual.'});return;
-    }
-    if(path==='/api/whatsapp/config'){res.json({provedor:'twilio',configurado:false,pendencias:['Envio integrado reservado à administração. Use a cópia manual.'],versaoModelo:'aviso10',variaveis:10});return;}
-   }
+   if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Sua área é de acompanhamento. Cadastros e curadoria são realizados pela consultoria.'});return;}
    next();
   });
+  registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
   // Histórico privado: somente a sessão autenticada pode ler esta rota.
   registrarEnviosTwilio(app, pool, id => storage.getPublicacaoPublicaPorId(id));
   registrarCalendario(app, pool);
