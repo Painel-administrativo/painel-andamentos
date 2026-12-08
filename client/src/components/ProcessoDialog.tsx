@@ -80,6 +80,9 @@ export function ProcessoDialog({ open, onOpenChange, processo }: Props) {
         toast({ title: "Processo atualizado" });
       } else {
         await apiRequest("POST", "/api/processos", payload);
+        if (tribunal === "TJRJ" && numeroDigitos.slice(13, 16) === "819") {
+          window.dispatchEvent(new CustomEvent("prazzo:baixar-autos-tjrj", { detail: numeroDigitos }));
+        }
         toast({ title: "Processo adicionado" });
       }
       queryClient.invalidateQueries({ queryKey: ["/api/processos"] });
