@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PRAZZO — Autos do TJRJ (piloto)",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Abre e baixa os autos no Portal de Serviços usando a sessão do Chrome.",
   "permissions": [
     "storage",
