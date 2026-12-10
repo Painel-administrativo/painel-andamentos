@@ -2,15 +2,19 @@ const consulta = "https://www3.tjrj.jus.br/portalservicos/#/consproc/consultapor
 const prazo = 20 * 60 * 1000;
 
 chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
-  if (!remetente.tab || remetente.frameId !== 0) return;
+  if (!remetente.tab || !remetente.url) return;
   const url = new URL(remetente.url);
-  if (mensagem.tipo === "iniciar" &&
+  if (mensagem.tipo === "iniciar" && remetente.frameId === 0 &&
       ["https://painel-andamentos-backend.vercel.app", "http://localhost:5000"].includes(url.origin) &&
       /^\d{13}819\d{4}$/.test(mensagem.numero)) {
     iniciar(mensagem.numero).then(() => responder(true), () => responder(false));
     return true;
   }
-  if (mensagem.tipo === "consultar" && url.origin === "https://www3.tjrj.jus.br") {
+  const painelConsulta = /^\/consultaprocessual\/$/.test(url.pathname) &&
+    /^#\/consultaportal(?:[/?]|$)/.test(url.hash);
+  const visualizador = url.pathname.startsWith("/visproc/");
+  if (mensagem.tipo === "consultar" && url.origin === "https://www3.tjrj.jus.br" &&
+      (painelConsulta || visualizador)) {
     consultar(remetente.tab.id).then(responder, () => responder(null));
     return true;
   }
