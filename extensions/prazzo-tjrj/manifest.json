@@ -1,25 +1,37 @@
 {
   "manifest_version": 3,
   "name": "PRAZZO — Autos do TJRJ (piloto)",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Abre e baixa os autos no Portal de Serviços usando a sessão do Chrome.",
-  "permissions": ["storage", "webNavigation"],
+  "permissions": [
+    "storage",
+    "webNavigation"
+  ],
   "host_permissions": [
     "https://www3.tjrj.jus.br/portalservicos/*",
     "https://www3.tjrj.jus.br/visproc/*"
   ],
-  "background": { "service_worker": "worker.js" },
+  "background": {
+    "service_worker": "worker.js"
+  },
   "content_scripts": [
     {
-      "matches": ["https://painel-andamentos-backend.vercel.app/*", "http://localhost/*"],
-      "js": ["prazzo.js"]
+      "matches": [
+        "https://painel-andamentos-backend.vercel.app/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "prazzo.js"
+      ]
     },
     {
       "matches": [
         "https://www3.tjrj.jus.br/portalservicos/*",
         "https://www3.tjrj.jus.br/visproc/*"
       ],
-      "js": ["portal.js"]
+      "js": [
+        "portal.js"
+      ]
     }
   ]
 }
