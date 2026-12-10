@@ -44,7 +44,7 @@ function camposCnj() {
   return null;
 }
 
-async function abrirVisualizador(numero) {
+async function pesquisarProcesso(numero, acao) {
   const campos = await esperar(camposCnj);
   if (!campos) return;
   const [prefixo, unidade] = campos;
@@ -58,6 +58,8 @@ async function abrirVisualizador(numero) {
   const pesquisar = await esperar(() => controle("Pesquisar"));
   if (!pesquisar || digitos(prefixo) !== inicio || digitos(unidade) !== final) return;
   pesquisar.click();
+  if (acao !== "baixar") return;
+
   const visualizador = await esperar(() => numeroNaTela(numero) && controle("Processo Eletrônico - Visualizador"));
   visualizador?.click();
 }
@@ -76,10 +78,11 @@ async function executar() {
     /^#\/consultaportal(?:[/?]|$)/.test(location.hash);
   if (!visualizador && !consulta) return;
 
-  const numero = await esperar(() => chrome.runtime.sendMessage({ tipo: "consultar" }), 12);
-  if (!numero) return;
-  if (visualizador) await baixar(numero);
-  else await abrirVisualizador(numero);
+  const solicitacao = await esperar(() => chrome.runtime.sendMessage({ tipo: "consultar" }), 12);
+  if (!solicitacao) return;
+  const { numero, acao } = solicitacao;
+  if (consulta) await pesquisarProcesso(numero, acao);
+  else if (acao === "baixar") await baixar(numero);
 }
 
 window.addEventListener("hashchange", () => executar().catch(console.error));

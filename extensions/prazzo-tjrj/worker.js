@@ -6,8 +6,9 @@ chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
   const url = new URL(remetente.url);
   if (mensagem.tipo === "iniciar" && remetente.frameId === 0 &&
       ["https://painel-andamentos-backend.vercel.app", "http://localhost:5000"].includes(url.origin) &&
-      /^\d{13}819\d{4}$/.test(mensagem.numero)) {
-    iniciar(mensagem.numero).then(() => responder(true), () => responder(false));
+      /^\d{13}819\d{4}$/.test(mensagem.numero) &&
+      ["abrir", "baixar"].includes(mensagem.acao)) {
+    iniciar(mensagem.numero, mensagem.acao).then(() => responder(true), () => responder(false));
     return true;
   }
   const painelConsulta = /^\/consultaprocessual\/$/.test(url.pathname) &&
@@ -20,17 +21,17 @@ chrome.runtime.onMessage.addListener((mensagem, remetente, responder) => {
   }
 });
 
-async function iniciar(numero) {
+async function iniciar(numero, acao) {
   const aba = await chrome.tabs.create({ url: "about:blank" });
   await chrome.storage.session.set({
-    [aba.id]: { numero, validade: Date.now() + prazo },
+    [aba.id]: { numero, acao, validade: Date.now() + prazo },
   });
   await chrome.tabs.update(aba.id, { url: consulta });
 }
 
 async function consultar(abaId) {
   const dados = (await chrome.storage.session.get(String(abaId)))[abaId];
-  return dados?.validade > Date.now() ? dados.numero : null;
+  return dados?.validade > Date.now() ? dados : null;
 }
 
 // O Portal pode voltar ao Dashboard depois de selecionar o perfil.
@@ -58,9 +59,9 @@ chrome.webNavigation.onCreatedNavigationTarget.addListener(async ({ sourceTabId,
   const portalTJ = origem.origin === "https://www3.tjrj.jus.br" &&
     /^\/(portalservicos|idserverjus-front|visproc)(?:\/|$)/i.test(origem.pathname);
   if (!portalTJ && origem.href !== "about:blank") return;
-  const numero = await consultar(sourceTabId);
-  if (numero) {
-    await chrome.storage.session.set({ [tabId]: { numero, validade: Date.now() + prazo } });
+  const solicitacao = await consultar(sourceTabId);
+  if (solicitacao) {
+    await chrome.storage.session.set({ [tabId]: solicitacao });
     const aba = await chrome.tabs.get(tabId).catch(() => null);
     if (aba?.url) await retomarNoDashboard({ tabId, frameId: 0, url: aba.url });
   }
