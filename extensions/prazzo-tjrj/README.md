@@ -6,6 +6,9 @@ com a sessão já iniciada no Chrome e confere o número antes de abrir o
 visualizador e de pedir o PDF integral. O Chrome aplica suas preferências de
 download. O piloto não guarda credenciais nem manipula o segundo fator.
 
+**Abrir no portal** pesquisa o número e deixa os detalhes do processo abertos.
+**Baixar autos** segue até o PDF integral.
+
 ## Teste local
 
 1. No Chrome de teste, abra a página de extensões, habilite o modo do

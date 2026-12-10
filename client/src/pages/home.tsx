@@ -966,6 +966,15 @@ function LinhaProcesso({
             {(() => {
               // Helper compartilhado: copia CNJ pro clipboard e abre URL em nova aba
               const abrirPortal = async (url: string) => {
+                const numero = normalizarNumero(p.numero);
+                if (p.tribunal === "TJRJ" && /^\d{13}819\d{4}$/.test(numero)) {
+                  const aviso = new CustomEvent("prazzo:abrir-processo-tjrj", {
+                    detail: numero,
+                    cancelable: true,
+                  });
+                  if (!window.dispatchEvent(aviso)) return;
+                }
+
                 const cnj = formatarCNJ(p.numero);
                 try {
                   await navigator.clipboard.writeText(cnj);
