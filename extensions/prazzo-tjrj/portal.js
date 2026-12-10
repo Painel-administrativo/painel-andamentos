@@ -71,13 +71,15 @@ async function baixar(numero) {
 }
 
 async function executar() {
+  const visualizador = location.pathname.startsWith("/visproc/");
+  const consulta = location.pathname.startsWith("/consultaprocessual/") &&
+    /^#\/consultaportal(?:[/?]|$)/.test(location.hash);
+  if (!visualizador && !consulta) return;
+
   const numero = await esperar(() => chrome.runtime.sendMessage({ tipo: "consultar" }), 12);
   if (!numero) return;
-  if (location.pathname.startsWith("/visproc/")) {
-    await baixar(numero);
-  } else if (location.hash.startsWith("#/consproc/consultaportal")) {
-    await abrirVisualizador(numero);
-  }
+  if (visualizador) await baixar(numero);
+  else await abrirVisualizador(numero);
 }
 
 window.addEventListener("hashchange", () => executar().catch(console.error));
