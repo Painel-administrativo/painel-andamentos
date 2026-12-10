@@ -43,6 +43,7 @@ import {
   Search,
   ChevronRight,
   ExternalLink,
+  Download,
   Pencil,
   Trash2,
   Inbox,
@@ -51,6 +52,7 @@ import {
 } from "lucide-react";
 import {
   formatarCNJ,
+  normalizarNumero,
   formatarData,
   formatarDataHora,
   tempoRelativo,
@@ -936,7 +938,7 @@ function LinhaProcesso({
             </div>
           )}
 
-          <div className="flex items-center gap-2 pl-6 mb-4">
+          <div className="flex flex-wrap items-center gap-2 pl-6 mb-4">
             <Button
               variant="outline"
               size="sm"
@@ -1014,6 +1016,24 @@ function LinhaProcesso({
                 </Button>
               );
             })()}
+            {p.tribunal === "TJRJ" && /^\d{13}819\d{4}$/.test(normalizarNumero(p.numero)) && (
+              <Button
+                variant="outline"
+                size="sm"
+                data-testid={`button-baixar-autos-${p.id}`}
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("prazzo:baixar-autos-tjrj", {
+                    detail: normalizarNumero(p.numero),
+                  }));
+                  toast({
+                    title: "Download solicitado",
+                    description: "Se o Portal não abrir, confira se a extensão do PRAZZO está ativa neste Chrome.",
+                  });
+                }}
+              >
+                <Download className="h-3.5 w-3.5 mr-1.5" /> Baixar autos
+              </Button>
+            )}
             {!segundoGrau && (
               <Button
                 variant="outline"
