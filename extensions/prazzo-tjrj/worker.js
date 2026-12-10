@@ -29,13 +29,36 @@ async function consultar(abaId) {
   return dados?.validade > Date.now() ? dados.numero : null;
 }
 
-// O visualizador aberto pelo próprio Portal pode aparecer em outra janela.
+// O Portal pode voltar ao Dashboard depois de selecionar o perfil.
+async function retomarNoDashboard({ tabId, frameId, url }) {
+  if (frameId !== 0) return;
+  const destino = new URL(url);
+  if (destino.origin !== "https://www3.tjrj.jus.br" ||
+      !/^\/portalservicos\/?$/i.test(destino.pathname) ||
+      !/^#\/dashboard(?:[/?]|$)/i.test(destino.hash)) return;
+
+  const aba = await chrome.tabs.get(tabId);
+  if (aba.url !== url || !await consultar(tabId)) return;
+  await chrome.tabs.update(tabId, { url: consulta });
+}
+
+const aoNavegar = (detalhes) => retomarNoDashboard(detalhes).catch(console.error);
+const filtroPortal = { url: [{ hostEquals: "www3.tjrj.jus.br", pathPrefix: "/portalservicos" }] };
+chrome.webNavigation.onCompleted.addListener(aoNavegar, filtroPortal);
+chrome.webNavigation.onHistoryStateUpdated.addListener(aoNavegar, filtroPortal);
+chrome.webNavigation.onReferenceFragmentUpdated.addListener(aoNavegar, filtroPortal);
+
+// O Portal pode abrir outra aba na seleção de perfil ou no visualizador.
 chrome.webNavigation.onCreatedNavigationTarget.addListener(async ({ sourceTabId, tabId, url }) => {
   const origem = new URL(url);
-  if (origem.origin !== "https://www3.tjrj.jus.br" || !origem.pathname.startsWith("/visproc/")) return;
+  const portalTJ = origem.origin === "https://www3.tjrj.jus.br" &&
+    /^\/(portalservicos|idserverjus-front|visproc)(?:\/|$)/i.test(origem.pathname);
+  if (!portalTJ && origem.href !== "about:blank") return;
   const numero = await consultar(sourceTabId);
   if (numero) {
     await chrome.storage.session.set({ [tabId]: { numero, validade: Date.now() + prazo } });
+    const aba = await chrome.tabs.get(tabId).catch(() => null);
+    if (aba?.url) await retomarNoDashboard({ tabId, frameId: 0, url: aba.url });
   }
 });
 
