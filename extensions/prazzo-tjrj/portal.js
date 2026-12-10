@@ -34,25 +34,18 @@ function numeroNaTela(numero) {
   return numeros.some((valor) => valor.replace(/\D/g, "") === numero);
 }
 
-function camposCnj(pesquisar) {
-  for (let bloco = pesquisar.parentElement; bloco && bloco !== document.body; bloco = bloco.parentElement) {
-    if (!/\.\s*8\s*\.\s*19\s*\./.test(bloco.innerText)) continue;
-    const campos = Array.from(bloco.querySelectorAll("input"))
-      .filter((campo) => ["text", "tel", "search", "number"].includes(campo.type) &&
-        !campo.matches(":disabled") && !campo.readOnly && campo.getClientRects().length > 0);
-    if (campos.length === 2) return campos;
-    const unidades = campos.filter((campo) => campo.maxLength === 4);
-    const prefixos = campos.filter((campo) => [13, 15].includes(campo.maxLength));
-    if (unidades.length === 1 && prefixos.length === 1) return [prefixos[0], unidades[0]];
+function camposCnj() {
+  const prefixo = document.querySelector('input[name="numeroProcesso"]');
+  const unidade = document.querySelector('input#inputSufixoUnica3');
+  if ([prefixo, unidade].every((campo) =>
+    campo && !campo.matches(":disabled") && !campo.readOnly && campo.getClientRects().length > 0)) {
+    return [prefixo, unidade];
   }
   return null;
 }
 
 async function abrirVisualizador(numero) {
-  const campos = await esperar(() => {
-    const pesquisar = controle("Pesquisar", true);
-    return pesquisar && camposCnj(pesquisar);
-  });
+  const campos = await esperar(camposCnj);
   if (!campos) return;
   const [prefixo, unidade] = campos;
   const digitos = (campo) => campo.value.replace(/\D/g, "");
@@ -82,7 +75,6 @@ async function executar() {
   if (!numero) return;
   if (location.pathname.startsWith("/visproc/")) {
     await baixar(numero);
-
   } else if (location.hash.startsWith("#/consproc/consultaportal")) {
     await abrirVisualizador(numero);
   }
