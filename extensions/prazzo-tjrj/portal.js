@@ -62,8 +62,7 @@ async function executar() {
   if (!numero) return;
   if (location.pathname.startsWith("/visproc/")) {
     await baixar(numero);
-  } else if (location.hash === "#/dashboard") {
-    location.hash = "/consproc/consultaportal";
+
   } else if (location.hash.startsWith("#/consproc/consultaportal")) {
     await abrirVisualizador(numero);
   }
