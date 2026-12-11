@@ -66,6 +66,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [clear]);
   useEffect(() => {
     const result = new URLSearchParams(location.search).get("login");
+    if (result) {
+      try {
+        const area = sessionStorage.getItem("prazzo:voltar-admin");
+        sessionStorage.removeItem("prazzo:voltar-admin");
+        if (result === "success" && area === "1") history.replaceState(null, "", location.pathname + "#/minha-area");
+      } catch { /* Navegador com armazenamento desativado */ }
+    }
     if (result === "failed") setError("Login cancelado, expirado ou conta não autorizada. Use uma conta autorizada pela administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
@@ -92,6 +99,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setBusy(true); setError("");
     try {
       const { url } = await (await apiRequest("POST", "/api/auth/google", {})).json();
+      try { sessionStorage.setItem("prazzo:voltar-admin", location.hash === "#/minha-area" ? "1" : "0"); } catch {}
       location.assign(url);
     } catch (e) { setError((e as Error).message); setBusy(false); }
   }

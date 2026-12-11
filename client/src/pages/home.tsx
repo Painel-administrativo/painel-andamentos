@@ -375,7 +375,7 @@ export default function Home() {
     <div className="min-h-screen bg-background text-foreground">
       {/* Header */}
       <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 text-primary">
             <Logo />
             <div className="leading-tight">
@@ -386,6 +386,9 @@ export default function Home() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {isAdmin && <Button asChild size="sm" data-testid="minha-area">
+              <a href="#/minha-area">Minha área</a>
+            </Button>}
             <LogoutButton />
             <Button
               variant="ghost"

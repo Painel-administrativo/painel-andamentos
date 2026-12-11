@@ -85,9 +85,13 @@ export function Catalogo<T extends { id: string; nome: string }>({
       void q.refetch();
     },
   });
-  if (q.isError)
-    return <p role="alert">Falha ao consultar o catálogo de serviços.</p>;
-  if (!q.data?.ativo) return null;
+  if (q.isLoading) return <p role="status">Carregando serviços e pedidos…</p>;
+  if (q.isError || !q.data?.ativo || !Array.isArray(q.data.servicos) || !Array.isArray(q.data.fila))
+    return <section className="rounded border p-4 space-y-2">
+      <h3 className="font-semibold">Serviços avulsos</h3>
+      <p role="alert">Não foi possível carregar o catálogo de serviços e os pedidos.</p>
+      <Button variant="outline" disabled={q.isFetching} onClick={()=>void q.refetch()}>Tentar novamente</Button>
+    </section>;
   return (
     <section className="border rounded p-4 space-y-3">
       <h3 className="font-semibold">Serviços avulsos · Todos os assinantes</h3>
