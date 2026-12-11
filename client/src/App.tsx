@@ -1,5 +1,7 @@
 import {PortalCliente} from '@/components/PortalCliente';
-import {useAuth} from '@/components/AuthGate';
+import {Usuarios} from '@/components/Usuarios';
+import {Button} from '@/components/ui/button';
+import {useAuth,LogoutButton} from '@/components/AuthGate';
 import { Switch, Route, Router } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -14,9 +16,25 @@ import { InstalarPWA } from "@/components/InstalarPWA";
 import AuthGate, { LegacyEntry } from "@/components/AuthGate";
 
 function AppRouter() {
-  if(useAuth().user?.role==='usuario')return <PortalCliente/>;
+  const {user}=useAuth();
+  if(user?.role==='usuario')return <PortalCliente/>;
   return (
     <Switch>
+      {user?.role==='admin' && <Route path="/minha-area">
+        <main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+            <div>
+              <h1 className="text-2xl font-semibold">Minha área</h1>
+              <p className="text-sm text-muted-foreground">Administrador · {user.nome}</p>
+            </div>
+            <div className="flex gap-2">
+              <Button asChild size="sm"><a href="#/">Voltar ao painel</a></Button>
+              <LogoutButton/>
+            </div>
+          </header>
+          <Usuarios/>
+        </main>
+      </Route>}
       <Route path="/" component={Home} />
       <Route path="/pub/:idToken" component={PublicacaoPublica} />
       <Route component={NotFound} />
