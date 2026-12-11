@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import express from 'express';
+import {config,params,webhookStripe} from '../server/stripe';
+import {once} from 'node:events';
+import {AddressInfo} from 'node:net';
+process.env.STRIPE_ORIGIN='https://example.org';
+process.env.STRIPE_WEBHOOK_SECRET='whsec_fixture';
+process.env.STRIPE_SECRET_KEY='sk_live_fixture';
+assert.equal(config(),undefined);
+process.env.STRIPE_SECRET_KEY='sk_test_fixture';
+const c=config()!;
+const checkout=params('abc','example@example.org',c.origin);
+assert.equal(checkout.subscription_data?.trial_period_days,30);
+assert.equal(checkout.line_items![0].price_data?.unit_amount,300);
+assert.deepEqual(checkout.line_items![0].price_data?.recurring,{interval:'day',interval_count:30});
+const app=express();
+app.use(express.json({verify(req,res,b){(req as any).rawBody=b;}}));
+let calls=0;
+webhookStripe(app,{query:async()=>{calls++;}} as any);
+const server=app.listen(0,'127.0.0.1');
+await once(server,'listening');
+try{
+ const url='http://127.0.0.1:'+(server.address() as AddressInfo).port+'/api/stripe/webhook';
+ const payload=JSON.stringify({type:'checkout.session.expired',livemode:false,data:{object:{id:'cs_test',metadata:{adesao:'abc'}}}});
+ const sig=c.stripe.webhooks.generateTestHeaderString({payload,secret:c.secret});
+ const send=async(body:string)=>(await fetch(url,{method:'POST',headers:{'content-type':'application/json','stripe-signature':sig},body})).status;
+ assert.equal(await send(payload+' '),400);assert.equal(calls,0);
+ assert.equal(await send(payload),200);assert.equal(calls,1);
+ console.log('Stripe OK');
+}finally{server.close();}
