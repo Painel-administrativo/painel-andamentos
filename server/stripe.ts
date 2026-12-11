@@ -1,90 +1,384 @@
-import Stripe from 'stripe';
-import type {Express, Request, Response} from 'express';
-import type {Pool} from 'pg';
-import {currentActor} from './tenant-context';
+import {
+  painel,
+  gerenciar,
+  prepararPedido,
+  registrarPagamento,
+} from "./servicos";
+import { z } from "zod";
+import Stripe from "stripe";
+import type { Express, Request, Response } from "express";
+import type { Pool } from "pg";
+import { currentActor } from "./tenant-context";
 
-export function config(){
- const {STRIPE_SECRET_KEY:key,STRIPE_WEBHOOK_SECRET:secret,STRIPE_ORIGIN:origin}=process.env;
- if(!key?.startsWith('sk_test_')||!secret?.startsWith('whsec_')||!origin?.startsWith('https://'))return;
- try{if(new URL(origin).origin===origin)return {stripe:new Stripe(key,{timeout:8000,maxNetworkRetries:1}),secret,origin};}catch{}
+export function config() {
+  const {
+    STRIPE_PUBLIC_KEY: publishable,
+    STRIPE_SECRET_KEY: key,
+    STRIPE_WEBHOOK_SECRET: secret,
+    STRIPE_ORIGIN: origin,
+  } = process.env;
+  if (
+    !publishable?.startsWith("pk_test_") ||
+    !key?.startsWith("sk_test_") ||
+    !secret?.startsWith("whsec_") ||
+    !origin?.startsWith("https://")
+  )
+    return;
+  try {
+    if (new URL(origin).origin === origin)
+      return {
+        publishable,
+        stripe: new Stripe(key, { timeout: 8000, maxNetworkRetries: 1 }),
+        secret,
+        origin,
+      };
+  } catch {}
 }
-export function params(id:string,email:string,origin:string):Stripe.Checkout.SessionCreateParams{
- return {mode:'subscription',customer_email:email,payment_method_types:['card'],payment_method_collection:'always',
- success_url:origin+'/?stripe=sucesso',cancel_url:origin+'/?stripe=voltar',
- metadata:{adesao:id},subscription_data:{trial_period_days:30,metadata:{adesao:id}},
- line_items:[{quantity:1,price_data:{currency:'brl',unit_amount:300,recurring:{interval:'day',interval_count:30},
- product_data:{name:'PRAZZO • Acompanhamento de um processo'}}}]};
+export function params(
+  id: string,
+  email: string,
+  origin: string,
+  primeira = true,
+): Stripe.Checkout.SessionCreateParams {
+  return {
+    mode: "subscription",
+    customer_email: email,
+    payment_method_types: ["card"],
+    payment_method_collection: "always",
+    success_url: origin + "/?stripe=sucesso",
+    cancel_url: origin + "/?stripe=voltar",
+    metadata: { adesao: id },
+    subscription_data: {
+      trial_period_days: primeira ? 30 : undefined,
+      metadata: { adesao: id },
+    },
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          currency: "brl",
+          unit_amount: 4999,
+          recurring: { interval: "month" },
+          product_data: {
+            name: "PRAZZO • Plano mensal • Processos ilimitados",
+          },
+        },
+      },
+    ],
+  };
 }
-async function sync(db:Pool,s:Stripe.Subscription){
- if(s.livemode||!s.metadata.adesao)return;
- const ended=['canceled','incomplete_expired'].includes(s.status);
- await db.query(`UPDATE public.painel_stripe SET assinatura=$2,estado=$3,proxima=to_timestamp($4),encerrada=$5
+async function sync(db: Pool, s: Stripe.Subscription) {
+  if (s.livemode || !s.metadata.adesao) return;
+  const ended = ["canceled", "incomplete_expired"].includes(s.status);
+  await db.query(
+    `UPDATE public.painel_planos SET assinatura=$2,estado=$3,proxima=to_timestamp($4),encerrada=$5
  WHERE id::text=$1 AND NOT encerrada AND (assinatura IS NULL OR assinatura=$2)`,
- [s.metadata.adesao,s.id,s.status,ended?null:s.items.data[0].current_period_end,ended]);
+    [
+      s.metadata.adesao,
+      s.id,
+      s.status,
+      ended ? null : s.items.data[0].current_period_end,
+      ended,
+    ],
+  );
 }
-export function webhookStripe(app:Express,db:Pool){
- app.post('/api/stripe/webhook',async(req,res)=>{
-  const c=config();if(!c)return res.sendStatus(503);
-  let event:Stripe.Event;
-  try{event=c.stripe.webhooks.constructEvent((req as any).rawBody,req.get('stripe-signature')||'',c.secret);}
-  catch{return res.sendStatus(400);}
-  if(event.livemode)return res.sendStatus(400);
-  try{
-   if(event.type==='checkout.session.expired'){
-    const s=event.data.object;
-    await db.query("UPDATE public.painel_stripe SET estado='expirada',encerrada=true WHERE id::text=$1 AND sessao=$2 AND assinatura IS NULL",[s.metadata?.adesao,s.id]);
-   }else if(['customer.subscription.created','customer.subscription.updated','customer.subscription.deleted'].includes(event.type)){
-    const obj=event.data.object as Stripe.Subscription;
-    if(obj.metadata?.adesao)await sync(db,await c.stripe.subscriptions.retrieve(obj.id));
-   }
-   res.sendStatus(200);
-  }catch{res.sendStatus(503);}
- });
+export function webhookStripe(app: Express, db: Pool) {
+  app.post("/api/stripe/webhook", async (req, res) => {
+    const c = config();
+    if (!c) return res.sendStatus(503);
+    let event: Stripe.Event;
+    try {
+      event = c.stripe.webhooks.constructEvent(
+        (req as any).rawBody,
+        req.get("stripe-signature") || "",
+        c.secret,
+      );
+    } catch {
+      return res.sendStatus(400);
+    }
+    if (event.livemode) return res.sendStatus(400);
+    try {
+      if (
+        event.type === "payment_intent.succeeded" ||
+        event.type === "payment_intent.canceled"
+      ) {
+        await registrarPagamento(db, event.data.object);
+      } else if (event.type === "checkout.session.expired") {
+        const s = event.data.object;
+        await db.query(
+          "UPDATE public.painel_planos SET estado='expirada',encerrada=true WHERE id::text=$1 AND sessao=$2 AND assinatura IS NULL",
+          [s.metadata?.adesao, s.id],
+        );
+      } else if (
+        [
+          "customer.subscription.created",
+          "customer.subscription.updated",
+          "customer.subscription.deleted",
+        ].includes(event.type)
+      ) {
+        const obj = event.data.object as Stripe.Subscription;
+        if (obj.metadata?.adesao)
+          await sync(db, await c.stripe.subscriptions.retrieve(obj.id));
+      }
+      res.sendStatus(200);
+    } catch {
+      res.sendStatus(503);
+    }
+  });
 }
-export function registrarStripe(app:Express,db:Pool){
- async function handle(req:Request,res:Response){
-  const a=currentActor(),c=config();
-  if(!a||a.system)return res.sendStatus(403);
-  if(!c)return res.json({ativo:false});
-  const admin=a.role==='admin';
-  try{
-   const u=(await db.query(`SELECT id,email FROM public.painel_usuarios WHERE papel='usuario' AND ${admin?'id=$1':'user_id=$1 AND ativo'}`,[admin?req.query.cliente:a.uid])).rows[0];
-   if(!u)return res.sendStatus(403);
-   if(req.method==='GET'){
-    const rows=(await db.query('SELECT id,processo_id,estado,proxima FROM public.painel_stripe WHERE cliente_id=$1 AND NOT encerrada',[u.id])).rows;
-    return res.json({ativo:true,rows});
-   }
-   if(req.get('origin')!==c.origin)return res.sendStatus(403);
-   const {acao,processo,id}=req.body;
-   if(acao==='assinar'&&!admin&&Number.isSafeInteger(processo)){
-    const row=(await db.query(`INSERT INTO public.painel_stripe(cliente_id,processo_id)
-      SELECT cliente_id,processo_id FROM public.painel_portal_processos WHERE cliente_id=$1 AND processo_id=$2 FOR UPDATE
-      ON CONFLICT(cliente_id,processo_id) WHERE NOT encerrada DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,[u.id,processo])).rows[0];
-    if(!row||row.assinatura)return res.sendStatus(409);
-    const session=row.sessao?await c.stripe.checkout.sessions.retrieve(row.sessao):
-      await c.stripe.checkout.sessions.create(params(row.id,u.email,c.origin),{idempotencyKey:row.id});
-    await db.query('UPDATE public.painel_stripe SET sessao=$2 WHERE id=$1',[row.id,session.id]);
-    if(session.status==='expired')await db.query("UPDATE public.painel_stripe SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",[row.id]);
-    if(!session.url)return res.status(409).json({error:'Atualize o painel para conferir a adesão.'});
-    return res.json({url:session.url});
-   }
-   const row=(await db.query('SELECT * FROM public.painel_stripe WHERE cliente_id=$1 AND id=$2 AND NOT encerrada',[u.id,id])).rows[0];
-   if(!row)return res.sendStatus(404);
-   if(acao==='cancelar'){
-    if(row.assinatura)await sync(db,await c.stripe.subscriptions.cancel(row.assinatura));
-    else if(row.sessao){
-     await c.stripe.checkout.sessions.expire(row.sessao);
-     await db.query("UPDATE public.painel_stripe SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",[id]);
-    }else return res.sendStatus(409);
-    return res.json({ok:true});
-   }
-   if(acao==='faturas'&&row.assinatura){
-    const invoices=await c.stripe.invoices.list({subscription:row.assinatura,limit:12});
-    return res.json({faturas:invoices.data.map(i=>({data:i.created,valor:i.total,status:i.status}))});
-   }
-   res.sendStatus(400);
-  }catch{res.status(503).json({error:'Stripe indisponível. Atualize o painel e confira a configuração de teste.'});}
- }
- app.get('/api/portal/stripe',handle);
- app.post('/api/portal/stripe',handle);
+export function registrarStripe(app: Express, db: Pool) {
+  async function handle(req: Request, res: Response) {
+    const a = currentActor(),
+      c = config();
+    if (!a || a.system) return res.sendStatus(403);
+
+    const admin = a.role === "admin";
+    try {
+      if (admin && !req.query.cliente && req.method === "GET") {
+        if (
+          !(
+            await db.query(
+              "SELECT to_regclass('public.painel_servicos') IS NOT NULL AS pronta",
+            )
+          ).rows[0].pronta
+        )
+          return res.json({ ativo: false });
+        const servicos = (
+          await db.query("SELECT * FROM public.painel_servicos ORDER BY nome")
+        ).rows;
+        const fila = (
+          await db.query(
+            "SELECT cliente_id,count(*)::int total FROM public.painel_pedidos WHERE estado='pago' GROUP BY cliente_id",
+          )
+        ).rows;
+        return res.json({ ativo: true, servicos, fila });
+      }
+      if (
+        admin &&
+        req.method === "POST" &&
+        req.body?.acao === "catalogo" &&
+        req.get("origin") === process.env.AUTH_ORIGIN?.replace(/\/$/, "")
+      ) {
+        const nome = z.string().trim().min(2).max(100).parse(req.body.nome);
+        const valor = z
+          .number()
+          .int()
+          .min(100)
+          .max(99999999)
+          .nullable()
+          .parse(req.body.valor);
+        await db.query(
+          "INSERT INTO public.painel_servicos(nome,valor) VALUES($1,$2) ON CONFLICT(nome) DO UPDATE SET valor=excluded.valor",
+          [nome, valor],
+        );
+        return res.json({ ok: true });
+      }
+      if (!c)
+        return req.method === "GET"
+          ? res.json({ ativo: false })
+          : res.sendStatus(503);
+      const u = (
+        await db.query(
+          `SELECT id,email FROM public.painel_usuarios WHERE papel='usuario' AND ${admin ? "id=$1" : "user_id=$1 AND ativo"}`,
+          [admin ? req.query.cliente : a.uid],
+        )
+      ).rows[0];
+      if (!u) return res.sendStatus(403);
+      if (req.method === "GET") {
+        if ((req.query.processo && !admin) || (admin && req.query.pedido)) {
+          const page = z.coerce
+            .number()
+            .int()
+            .min(1)
+            .max(1000000)
+            .parse(req.query.pagina || 1);
+          const items = (
+            await db.query(
+              `SELECT pub.id,pub.texto,pub.nome_orgao,to_char(pub.data_disponibilizacao,'DD/MM/YYYY') AS data
+      FROM public.publicacoes pub JOIN public.processos p ON p.id=pub.processo_id
+      WHERE ${admin ? "EXISTS(SELECT 1 FROM public.painel_pedidos o WHERE o.id=$1 AND o.cliente_id=$2 AND o.processo_id=p.id AND o.estado='pago')" : "p.id=$1 AND p.owner_uid=$2"} ORDER BY pub.data_disponibilizacao DESC,pub.id DESC LIMIT 11 OFFSET $3`,
+              [
+                admin ? req.query.pedido : req.query.processo,
+                admin ? u.id : a.uid,
+                10 * (page - 1),
+              ],
+            )
+          ).rows;
+          return res.json({
+            itens: items.slice(0, 10),
+            mais: items.length > 10,
+          });
+        }
+        const primeira = !(
+          await db.query(
+            "SELECT 1 FROM public.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1",
+            [u.id],
+          )
+        ).rowCount;
+        return res.json({
+          ativo: true,
+          primeira,
+          ...(await painel(db, u.id, admin)),
+        });
+      }
+      if (req.get("origin") !== c.origin) return res.sendStatus(403);
+      const { acao, id } = req.body;
+      if (!admin && acao === "cancelar-pedido") {
+        const o = (
+          await db.query(
+            "SELECT pagamento FROM public.painel_pedidos WHERE cliente_id=$1 AND id=$2 AND estado='pendente'",
+            [u.id, id],
+          )
+        ).rows[0];
+        if (!o?.pagamento) return res.sendStatus(409);
+        const pi = await c.stripe.paymentIntents.retrieve(o.pagamento);
+        if (pi.status === "succeeded" || pi.status === "canceled")
+          await registrarPagamento(db, pi);
+        else
+          await registrarPagamento(
+            db,
+            await c.stripe.paymentIntents.cancel(pi.id),
+          );
+        return res.json({ ok: true });
+      }
+      if (admin && acao === "entregar") {
+        const r = await db.query(
+          "UPDATE public.painel_pedidos SET resposta=$3,estado='entregue',entregue=now() WHERE id=$1 AND cliente_id=$2 AND estado='pago'",
+          [
+            id,
+            u.id,
+            z.string().trim().min(1).max(50000).parse(req.body.resposta),
+          ],
+        );
+        return res.status(r.rowCount ? 200 : 409).json({ ok: !!r.rowCount });
+      }
+      if (
+        !admin &&
+        ["cadastrar", "editar", "pausar", "comprar"].includes(acao)
+      ) {
+        const ativo = (
+          await db.query(
+            "SELECT assinatura FROM public.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND estado IN ('active','trialing')",
+            [u.id],
+          )
+        ).rows[0];
+        if (!ativo)
+          return res
+            .status(403)
+            .json({ error: "Ative a assinatura para continuar." });
+        if (acao === "comprar") {
+          const pedido = await prepararPedido(
+            db,
+            c.stripe,
+            u.id,
+            ativo.assinatura,
+            req.body,
+          );
+          return res.json({ ...pedido, publica: c.publishable });
+        }
+        const r = await gerenciar(db, a.uid, req.body);
+        if (!r.rowCount)
+          return res
+            .status(409)
+            .json({ error: "Processo já cadastrado ou indisponível." });
+        return res.json({ ok: true });
+      }
+      if (acao === "assinar" && !admin) {
+        const row = (
+          await db.query(
+            `INSERT INTO public.painel_planos(cliente_id) VALUES($1)
+      ON CONFLICT(cliente_id) WHERE NOT encerrada DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
+            [u.id],
+          )
+        ).rows[0];
+        const primeira = !(
+          await db.query(
+            "SELECT 1 FROM public.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1",
+            [u.id],
+          )
+        ).rowCount;
+        if (primeira !== req.body.primeira) return res.sendStatus(409);
+        if (!row || row.assinatura) return res.sendStatus(409);
+        const session = row.sessao
+          ? await c.stripe.checkout.sessions.retrieve(row.sessao)
+          : await c.stripe.checkout.sessions.create(
+              params(row.id, u.email, c.origin, primeira),
+              { idempotencyKey: row.id },
+            );
+        await db.query(
+          "UPDATE public.painel_planos SET sessao=$2 WHERE id=$1",
+          [row.id, session.id],
+        );
+        if (session.status === "expired")
+          await db.query(
+            "UPDATE public.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",
+            [row.id],
+          );
+        if (!session.url)
+          return res
+            .status(409)
+            .json({ error: "Atualize o painel para conferir a adesão." });
+        return res.json({ url: session.url });
+      }
+      const row = (
+        await db.query(
+          "SELECT * FROM public.painel_planos WHERE cliente_id=$1 AND id=$2 AND NOT encerrada",
+          [u.id, id],
+        )
+      ).rows[0];
+      if (!row) return res.sendStatus(404);
+      if (acao === "cancelar") {
+        if (row.assinatura)
+          await sync(db, await c.stripe.subscriptions.cancel(row.assinatura));
+        else if (row.sessao) {
+          await c.stripe.checkout.sessions.expire(row.sessao);
+          await db.query(
+            "UPDATE public.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",
+            [id],
+          );
+        } else return res.sendStatus(409);
+        return res.json({ ok: true });
+      }
+      if (acao === "faturas" && row.assinatura) {
+        const invoices = await c.stripe.invoices.list({
+          subscription: row.assinatura,
+          limit: 12,
+        });
+        return res.json({
+          faturas: invoices.data.map((i) => ({
+            data: i.created,
+            valor: i.total,
+            status: i.status,
+          })),
+        });
+      }
+      res.sendStatus(400);
+    } catch (e) {
+      if (
+        e instanceof z.ZodError ||
+        (e instanceof Error && e.message === "cnj")
+      )
+        return res
+          .status(400)
+          .json({ error: "Verifique os dados e o tribunal do número CNJ." });
+      if (
+        e instanceof Error &&
+        ["cartao", "pedido", "revisar", "pagamento"].includes(e.message)
+      )
+        return res
+          .status(409)
+          .json({
+            error:
+              "Confira o cartão, o preço e os pedidos em andamento antes de prosseguir.",
+          });
+      res
+        .status(503)
+        .json({
+          error:
+            "Stripe indisponível. Atualize o painel e confira a configuração de teste.",
+        });
+    }
+  }
+  app.get("/api/portal/stripe", handle);
+  app.post("/api/portal/stripe", handle);
 }

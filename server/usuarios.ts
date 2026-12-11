@@ -16,7 +16,7 @@ export function registrarUsuarios(app:Express,db:Pool){
  app.use('/api/admin',(_req,res,next)=>{if(currentActor()?.role!=='admin'){res.status(403).json({error:'Área exclusiva da administração.'});return;}next();});
  app.get('/api/admin/usuarios',async(_req,res)=>{try{
   const r=await db.query(`SELECT u.id,u.email,u.nome,u.papel,u.ativo,u.user_id IS NOT NULL AS acessou,u.versao,u.criado_em,
-   (CASE WHEN u.papel='admin' THEN (SELECT count(*)::int FROM public.processos p WHERE p.owner_uid=u.user_id) ELSE (SELECT count(*)::int FROM public.painel_portal_processos v WHERE v.cliente_id=u.id) END) AS processos,(SELECT count(*)::int FROM public.painel_portal_solicitacoes s WHERE s.cliente_id=u.id AND s.estado='pendente') AS solicitacoes,
+   (SELECT count(*)::int FROM public.processos p WHERE p.owner_uid=u.user_id) AS processos,(SELECT count(*)::int FROM public.painel_portal_solicitacoes s WHERE s.cliente_id=u.id AND s.estado='pendente') AS solicitacoes,
    (SELECT count(*)::int FROM public.painel_contatos c WHERE c.owner_uid=u.user_id) AS contatos FROM public.painel_usuarios u ORDER BY u.papel,u.nome,u.id`);
   res.json(r.rows);
  }catch{res.status(503).json({error:'Não foi possível carregar os usuários.'});}});

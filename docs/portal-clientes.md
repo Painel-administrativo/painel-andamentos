@@ -1,3 +1,5 @@
+> Atualização do plano mensal — a carteira própria e os serviços pagos estão descritos em [Plano mensal](stripe.md). O fluxo abaixo continua disponível para os vínculos compartilhados.
+
 # Portal de acompanhamento e consultoria
 
 O administrador mantém os cadastros de processos e contatos e prepara a curadoria. O cliente possui uma área de acompanhamento, sem poderes de cadastrar, alterar ou excluir processos ou contatos e sem acesso às anotações internas.

@@ -22,6 +22,7 @@ async function run(responses: Array<Response | Error>, options: { processes?: nu
   let requests = 0;
   const logs: string[] = [];
   const sandbox = {
+    currentActor: () => ({system:false}),
     app: { post(_path: string, callback: unknown) { handler = callback; } },
     pool: { async query() { return { rows: Array.from({ length: count }, (_, i) => ({
       id: i + 1, numero: "50011467620204025115", apelido: "Processo de teste",

@@ -127,7 +127,7 @@ export async function registerRoutes(
 
   registrarUsuarios(app,systemPool);
   app.use('/api',(req,res,next)=>{
-   if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Sua área é de acompanhamento. Cadastros e curadoria são realizados pela consultoria.'});return;}
+   if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Esta operação não está disponível para sua conta.'});return;}
    next();
   });
   registrarStripe(app,systemPool);
@@ -502,11 +502,15 @@ export async function registerRoutes(
 
       // Lista processos pelo ID ascendente (paginado). Query direta ao
       // pool pra evitar carregar snapshots (que não precisamos aqui).
+      const sistema = currentActor()?.system === true;
+      const mensal = sistema && (await pool.query("SELECT to_regclass('public.painel_djen_ativos') IS NOT NULL AS pronta")).rows[0].pronta;
+      const fonte = mensal ? 'public.painel_djen_ativos' : 'public.processos';
+      const cursor = sistema && req.query.apos !== undefined
+        ? z.coerce.number().int().safe().nonnegative().parse(req.query.apos) : null;
       const { rows: procs } = await pool.query<{ id: number; numero: string; apelido: string | null }>(
-        `SELECT id, numero, apelido FROM processos
-         ORDER BY id ASC
-         OFFSET $1 LIMIT $2`,
-        [offset, limite]
+        `SELECT id, numero, apelido FROM ${fonte}
+         WHERE id > $3 ORDER BY id ASC OFFSET $1 LIMIT $2`,
+        [cursor === null ? offset : 0, limite, cursor ?? 0]
       );
 
       const processosComNovas: Array<{ id: number; apelido: string | null; numero: string; novas: number }> = [];
@@ -610,6 +614,7 @@ export async function registerRoutes(
         consultaCompleta: erros === 0,
         offset,
         proximoOffset,
+        ultimoId: Number(procs.at(-1)?.id ?? cursor ?? 0),
         concluido,
       });
     } catch (e: any) {
