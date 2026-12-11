@@ -1,3 +1,4 @@
+-- Histórico do piloto por processo. Para o plano mensal use plano-mensal.sql.
 BEGIN;
 CREATE TABLE public.painel_stripe (
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
