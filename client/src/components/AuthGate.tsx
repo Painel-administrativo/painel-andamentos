@@ -9,8 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { LockKeyhole, LogOut } from "lucide-react";
 
-type Session = { expiresAt: number };
-const AuthContext = createContext({ logout: async () => {}, busy: false });
+type Session = {expiresAt:number;uid:string;email:string;nome:string;role:'admin'|'usuario'};
+const AuthContext = createContext<{logout:()=>Promise<void>;busy:boolean;user:Session|null}>({logout:async()=>{},busy:false,user:null});
+export const useAuth=()=>useContext(AuthContext);
 export function LogoutButton() {
   const auth = useContext(AuthContext);
   return <Button variant="outline" size="sm" disabled={auth.busy} onClick={auth.logout} data-testid="button-logout">
@@ -39,10 +40,12 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const epoch = useRef(0);
+  const identity=useRef<string|null>(null);
   const form = useForm({ resolver: zodResolver(loginInput), defaultValues: { email: "", password: "" } });
   const clear = useCallback(() => {
     epoch.current++;
-    setSession(null);
+    setSession(null);identity.current=null;
+    try{localStorage.removeItem('painel-andamentos:lotes:v1');}catch{}
     void queryClient.cancelQueries();
     queryClient.clear();
   }, []);
@@ -52,7 +55,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const res = await apiRequest("GET", "/api/auth/session");
       const data = await res.json();
       if (generation !== epoch.current) return;
-      if (data.authenticated) setSession({ expiresAt: data.expiresAt });
+      if (data.authenticated) {
+        if(identity.current!==data.uid){void queryClient.cancelQueries();queryClient.clear();}
+        identity.current=data.uid;setSession(data);
+      }
       else clear();
     } catch {
       if (generation === epoch.current) { clear(); setError("Não foi possível conferir sua sessão. Tente novamente."); }
@@ -60,7 +66,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }, [clear]);
   useEffect(() => {
     const result = new URLSearchParams(location.search).get("login");
-    if (result === "failed") setError("Login cancelado, expirado ou conta não autorizada. Use a conta administradora.");
+    if (result === "failed") setError("Login cancelado, expirado ou conta não autorizada. Use uma conta autorizada pela administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
     const expired = () => { clear(); setError("Sua sessão terminou. Entre novamente."); setLoading(false); };
@@ -78,7 +84,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     setBusy(true); setError("");
     try {
       const result = await (await apiRequest("POST", "/api/auth/password", value)).json();
-      clear(); setSession({ expiresAt: result.expiresAt }); form.reset();
+      clear(); identity.current=result.uid;setSession(result); form.reset();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); form.setValue("password", ""); }
   }
@@ -96,7 +102,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     finally { setBusy(false); }
   }
   if (loading) return <main className="min-h-screen grid place-items-center text-muted-foreground" role="status">Conferindo acesso…</main>;
-  if (session) return <AuthContext.Provider value={{ logout, busy }}>
+  if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
     {children}
   </AuthContext.Provider>;
@@ -104,7 +110,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <section className="w-full max-w-md rounded-xl border bg-card p-7 shadow-sm space-y-6">
       <div className="flex gap-3 items-center text-primary"><Logo /><h1 className="text-xl font-semibold">Painel de Andamentos</h1></div>
       <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesso restrito</h2>
-        <p className="text-sm text-muted-foreground mt-2">Entre com sua conta administradora. Não há cadastro público.</p></div>
+        <p className="text-sm text-muted-foreground mt-2">Entre com o e-mail autorizado pela administração. Para o primeiro acesso, use Entrar com Google.</p></div>
       <Button className="w-full" disabled={busy} onClick={googleLogin} data-testid="button-google">Entrar com Google</Button>
       <div className="text-center text-sm text-muted-foreground">ou use sua senha do aplicativo</div>
       <Form {...form}><form onSubmit={form.handleSubmit(passwordLogin)} className="space-y-4">
@@ -113,7 +119,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         <Button className="w-full" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : "Entrar com senha"}</Button>
       </form></Form>
       {error && <p className="text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
-      <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 30 minutos; utilize Sair ao terminar.</p>
+      <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>
     </section>
   </main>;
 }

@@ -1,3 +1,4 @@
+import {requisitarDatajud} from './datajud-transporte';
 import {createHash} from 'node:crypto';
 import type {MovimentoRelatorio,ResultadoRelatorio} from '../shared/relatorios';
 const ENDPOINTS:Record<string,string>={TJRJ:'api_publica_tjrj',TRF2:'api_publica_trf2',TRT1:'api_publica_trt1',TJSP:'api_publica_tjsp',TJRS:'api_publica_tjrs'};
@@ -54,7 +55,7 @@ export function compararFonte(atual:ReturnType<typeof normalizarFonte>,anterior:
 }
 export async function consultarFonte(numero:string,tribunal:string,transport:typeof fetch=fetch) {
  const alias=ENDPOINTS[tribunal];if(!alias)throw Error('Tribunal ainda não suportado nesta consulta de andamentos.');
- const r=await transport(`https://api-publica.datajud.cnj.jus.br/${alias}/_search`,{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',Authorization:process.env.DATAJUD_APIKEY||PUBLIC_KEY},body:JSON.stringify({size:100,track_total_hits:true,query:{match:{numeroProcesso:numero}}})});
+ const r=await requisitarDatajud(`https://api-publica.datajud.cnj.jus.br/${alias}/_search`,{method:'POST',signal:AbortSignal.timeout(15000),headers:{'Content-Type':'application/json',Authorization:process.env.DATAJUD_APIKEY||PUBLIC_KEY},body:JSON.stringify({size:100,track_total_hits:true,query:{match:{numeroProcesso:numero}}})},transport);
  if(!r.ok){await r.body?.cancel();throw Error(`Consulta DataJud indisponível (HTTP ${r.status}).`);}
  const reader=r.body?.getReader();if(!reader)throw Error('A fonte retornou resposta vazia.');let size=0;const partes:Uint8Array[]=[];
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4_000_000)throw Error('Resposta do DataJud excedeu o limite de consulta.');partes.push(value);}}finally{await reader.cancel().catch(()=>{});}

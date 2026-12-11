@@ -1,3 +1,7 @@
+import {permitirOperacaoPortal} from './portal-policy';
+import {registrarPortal} from './portal-routes';
+import {accessRepository,registrarUsuarios} from './usuarios';
+import {currentActor} from './tenant-context';
 import {registrarContatos} from "./contatos-routes";
 import {consultarFonteAndamentos,registrarLotesAndamentos} from "./andamentos-lotes";
 import {registrarReconsultaDjen} from "./djen-reconsulta";
@@ -8,7 +12,7 @@ import type { Express } from "express";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 import { createHmac } from "node:crypto";
-import { storage, pool } from "./storage";
+import { storage, pool, systemPool } from "./storage";
 import { insertProcessoInputSchema, type DatajudSource, TRIBUNAIS } from "@shared/schema";
 import { z } from "zod";
 import { createProductionAuth } from "./auth";
@@ -87,8 +91,8 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   // Meta callbacks authenticate through their signature, before session middleware.
-  registrarWebhookMeta(app, pool); // Legacy delivery callbacks only.
-  registrarWebhookTwilio(app,pool);
+  registrarWebhookMeta(app, systemPool); // Legacy delivery callbacks only.
+  registrarWebhookTwilio(app,systemPool);
   // Auth is always fail-closed. Old public publication URLs are protected too.
   app.use(createProductionAuth({
     url: process.env.SUPABASE_URL,
@@ -100,25 +104,31 @@ export async function registerRoutes(
     adminId: process.env.AUTH_ADMIN_ID,
   }, {
     async create(hash, expiresAt) {
-      await pool.query("DELETE FROM public.painel_auth_sessions WHERE expires_at <= now()");
-      await pool.query("INSERT INTO public.painel_auth_sessions (id_hash,expires_at) VALUES ($1,$2)", [hash, new Date(expiresAt)]);
+      await systemPool.query("DELETE FROM public.painel_auth_sessions WHERE expires_at <= now()");
+      await systemPool.query("INSERT INTO public.painel_auth_sessions (id_hash,expires_at) VALUES ($1,$2)", [hash, new Date(expiresAt)]);
     },
     async active(hash) {
-      const r = await pool.query("SELECT 1 FROM public.painel_auth_sessions WHERE id_hash=$1 AND expires_at>now()", [hash]);
+      const r = await systemPool.query("SELECT 1 FROM public.painel_auth_sessions WHERE id_hash=$1 AND expires_at>now()", [hash]);
       return (r.rowCount || 0) > 0;
     },
-    async remove(hash) { await pool.query("DELETE FROM public.painel_auth_sessions WHERE id_hash=$1", [hash]); },
+    async remove(hash) { await systemPool.query("DELETE FROM public.painel_auth_sessions WHERE id_hash=$1", [hash]); },
     async allowLogin(kind) {
       // Shared across serverless workers; no caller-controlled IP can bypass the limit.
-      await pool.query("DELETE FROM public.painel_auth_rate_limits WHERE bucket < date_trunc('minute', now()) - interval '1 hour'");
-      const result = await pool.query(
+      await systemPool.query("DELETE FROM public.painel_auth_rate_limits WHERE bucket < date_trunc('minute', now()) - interval '1 hour'");
+      const result = await systemPool.query(
         "INSERT INTO public.painel_auth_rate_limits (kind,bucket,attempts) VALUES ($1,date_trunc('minute', now()),1) ON CONFLICT (kind,bucket) DO UPDATE SET attempts = painel_auth_rate_limits.attempts+1 RETURNING attempts",
         [kind],
       );
       return result.rows[0].attempts <= (kind === "password" ? 15 : 30);
     },
-  }));
+  },undefined,undefined,accessRepository(systemPool)));
 
+  registrarUsuarios(app,systemPool);
+  app.use('/api',(req,res,next)=>{
+   if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Sua área é de acompanhamento. Cadastros e curadoria são realizados pela consultoria.'});return;}
+   next();
+  });
+  registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
   // Histórico privado: somente a sessão autenticada pode ler esta rota.
   registrarEnviosTwilio(app, pool, id => storage.getPublicacaoPublicaPorId(id));
   registrarCalendario(app, pool);

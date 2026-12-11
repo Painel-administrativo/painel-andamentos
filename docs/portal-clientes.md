@@ -1,0 +1,24 @@
+# Portal de acompanhamento e consultoria
+
+O administrador mantém os cadastros de processos e contatos e prepara a curadoria. O cliente possui uma área de acompanhamento, sem poderes de cadastrar, alterar ou excluir processos ou contatos e sem acesso às anotações internas.
+
+## Fluxo da consultoria
+
+1. Em **Usuários**, autorize o nome/e-mail do cliente e abra **Processos e atualizações**.
+2. Busque processos na carteira, selecione os desejados e use **Vincular selecionados**. O botão de seleção dos resultados facilita vincular um apelido de escritório inteiro. O vínculo não transfere nem duplica o cadastro.
+3. Escreva uma atualização ou use **Preparar prévia** em uma publicação com curadoria salva. A prévia reaproveita o teor, as datas, o prazo e a anotação atual; é necessário revisar o texto e o destinatário antes de **Publicar no portal do cliente**. O que já estava publicado permanece como uma cópia preservada, independentemente de futuras alterações nas anotações internas. A mesma atualização ativa não é duplicada no mesmo dia; uma atualização retirada pode ser publicada novamente.
+4. Use **Copiar link de acesso** para enviar o endereço ao cliente. O login Google autorizado identifica a área privada, sem token público de acesso aos processos.
+
+Os cadastros existentes e seus contatos permanecem com o administrador. Não existe vinculação automática por apelido, transferência automática de dados ou publicação automática de rascunhos. A rotina diária do DJEN continua alimentando a carteira de trabalho; disponibilizar a consulta revisada no portal é uma ação expressa da consultoria. Publicar no portal não envia e-mail/WhatsApp e não marca uma publicação como entregue ou lida.
+
+## Solicitações
+
+O cliente preenche número CNJ, identificação da parte de interesse e observações. Isso cria apenas um pedido pendente, com identificação do cliente determinada no servidor. O administrador pode aprovar, reaproveitando o cadastro existente ou criando um processo na própria carteira, ou recusar e responder ao pedido. A carteira só muda após aprovação. Tribunais fora do suporte atual exigem habilitação antes de criar novos cadastros.
+
+Os processos vinculados, as atualizações explicitamente publicadas e as próprias solicitações são os únicos dados da área do cliente. As listas de atualizações e solicitações têm paginação. A retirada de acesso a um processo oculta também as suas atualizações para aquele cliente, sem excluir o cadastro da consultoria. A retirada de uma publicação preserva seu registro para administração e a oculta da área do cliente.
+
+## Permissões e publicação
+
+Aplicar `scripts/portal-clientes.sql` antes de publicar o código. O novo papel `painel_cliente` não herda as permissões CRUD da carteira; possui apenas leitura dos campos de identificação de processos vinculados e das atualizações publicadas, além de inserção de solicitações próprias pendentes. As políticas RLS comparam explicitamente a identidade validada da sessão à identidade do cliente, incluindo o estado ativo da conta. A API usa uma lista de operações permitidas para clientes e recusa os antigos endpoints de trabalho.
+
+Login, administração de acessos, assinatura de callbacks e automação autenticada são preservados. Não há cobrança ou assinatura implementada nesta mudança. As migrações são aditivas e não movem os cadastros atuais.

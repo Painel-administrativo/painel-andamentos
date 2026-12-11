@@ -1,3 +1,5 @@
+import {PortalCliente} from '@/components/PortalCliente';
+import {useAuth} from '@/components/AuthGate';
 import { Switch, Route, Router } from "wouter";
 import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
@@ -12,6 +14,7 @@ import { InstalarPWA } from "@/components/InstalarPWA";
 import AuthGate, { LegacyEntry } from "@/components/AuthGate";
 
 function AppRouter() {
+  if(useAuth().user?.role==='usuario')return <PortalCliente/>;
   return (
     <Switch>
       <Route path="/" component={Home} />

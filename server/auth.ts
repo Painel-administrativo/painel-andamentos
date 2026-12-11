@@ -1,3 +1,4 @@
+import {actorContext,type Actor} from './tenant-context';
 import express, { type Request, type Response } from "express";
 import { createCipheriv, createDecipheriv, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { createClient, type Session, type User } from "@supabase/supabase-js";
@@ -29,18 +30,12 @@ const oauthSchema = z.object({
 });
 const SESSION = "__Host-painel-session";
 const OAUTH = "__Host-painel-oauth";
-export const EXTRA_ADMIN_EMAILS = ["arilsonflorencio1@gmail.com"];
-export function allowedEmail(email: string | undefined | null, config: HostedConfig) {
-  const value = (email || "").toLowerCase();
-  return Boolean(value) && (value === config.adminEmail.toLowerCase() || EXTRA_ADMIN_EMAILS.includes(value));
+export interface AccessRepository {
+ authorize(user:User):Promise<Actor|null>;
+ permittedEmail(email:string):Promise<boolean>;
 }
-export function allowedVercelUser(user: User | null, config: HostedConfig) {
-  if (!user?.id || !user.email_confirmed_at) return false;
-  const email = user.email?.toLowerCase() || "";
-  if (EXTRA_ADMIN_EMAILS.includes(email)) return true;
-  return email === config.adminEmail.toLowerCase() &&
-    (!config.adminId || user.id === config.adminId);
-}
+export function allowedEmail(email:string|undefined|null,config:HostedConfig){return !!email&&email.toLowerCase()===config.adminEmail.toLowerCase();}
+export function allowedVercelUser(user:User|null,config:HostedConfig){return !!user?.id&&!!user.email_confirmed_at&&allowedEmail(user.email,config)&&(!config.adminId||user.id===config.adminId);}
 
 // Encrypt and authenticate all cookie content. Domain is intentionally absent.
 export function cookieCodec(secret: string) {
@@ -70,6 +65,7 @@ export function createProductionAuth(
   sessions: SessionRepository,
   injectedVerifier?: (token: string) => Promise<User | null>,
   injectedRefresh?: (refreshToken: string) => Promise<Session | null>,
+  access?:AccessRepository,
 ) {
   const app = express();
   app.disable("x-powered-by");
@@ -116,6 +112,7 @@ export function createProductionAuth(
     return codec!.open(matches[0].slice(name.length + 1), name);
   }
   async function establish(res: Response, session: Session, user: User) {
+    const actor=await resolve(user);if(!actor)throw Error('Conta não autorizada.');
     const expiresAt = Date.now() + SESSION_DURATION_MS;
     if (!session.refresh_token || (session.expires_at || 0) * 1000 <= Date.now()) throw new Error("Expired provider session");
     if (expiresAt <= Date.now()) throw new Error("Expired session");
@@ -124,7 +121,12 @@ export function createProductionAuth(
     if (value.length > 3800) throw new Error("Session too large");
     await sessions.create(digest(sid), expiresAt);
     res.cookie(SESSION, value, { ...opts, maxAge: expiresAt - Date.now() });
-    return { ticket: "", expiresAt };
+    return { ticket: "", expiresAt,...actor };
+  }
+  async function resolve(user:User|null):Promise<Actor|null>{
+   if(!user?.id||!user.email_confirmed_at||!user.email)return null;
+   if(access)return access.authorize(user);
+   return allowedVercelUser(user,config)?{uid:user.id,email:user.email,nome:user.email,role:'admin'}:null;
   }
   const refresh = injectedRefresh || (async (refreshToken: string) => {
     const { data, error } = await client().auth.auth.refreshSession({ refresh_token: refreshToken });
@@ -144,7 +146,7 @@ export function createProductionAuth(
     if (session.tokenExpiresAt !== undefined && session.tokenExpiresAt <= Date.now() + 60_000) {
       if (!session.refreshToken) return null;
       const renewed = await refresh(session.refreshToken);
-      if (!renewed || renewed.user.id !== session.uid || !allowedVercelUser(renewed.user, config) ||
+      if (!renewed || renewed.user.id !== session.uid || !await resolve(renewed.user) ||
           !renewed.refresh_token || (renewed.expires_at || 0) * 1000 <= Date.now()) return null;
       session = { ...session, token: renewed.access_token, refreshToken: renewed.refresh_token,
         tokenExpiresAt: renewed.expires_at! * 1000 };
@@ -153,7 +155,8 @@ export function createProductionAuth(
       res.cookie(SESSION, value, { ...opts, maxAge: session.expiresAt - Date.now() });
     }
     const user = await verifier(session.token);
-    return allowedVercelUser(user, config) && user!.id === session.uid ? session : null;
+    const actor=await resolve(user);
+    return actor&&user!.id===session.uid?{...session,actor}:null;
   }
   app.get("/api/auth/status", (_req, res) => res.json({
     configured, googleConfigured: configured, environment: "production", transport: "cookie",
@@ -177,7 +180,7 @@ export function createProductionAuth(
       if (!valid || !permitted.has(`${req.method} ${route}`)) {
         res.status(401).json({ error: "Automação não autorizada para esta operação." }); return;
       }
-      res.locals.automation = true; return next();
+      res.locals.automation = true; return actorContext.run({uid:config.adminId!,email:config.adminEmail,nome:'Automação',role:'admin',system:true},next);
     }
     // A fixed origin, not Host / X-Forwarded-Host from the caller.
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
@@ -194,7 +197,7 @@ export function createProductionAuth(
     try {
       const session = await authenticate(req, res);
       if (!session) { clear(res, SESSION); res.json({ authenticated: false }); return; }
-      res.json({ authenticated: true, ticket: "", expiresAt: session.expiresAt });
+      res.json({ authenticated: true, ticket: "", expiresAt: session.expiresAt,uid:session.actor.uid,email:session.actor.email,nome:session.actor.nome,role:session.actor.role });
     } catch { res.status(503).json({ error: "Validação temporariamente indisponível." }); }
   });
   app.post("/api/auth/password", async (req, res) => {
@@ -205,12 +208,12 @@ export function createProductionAuth(
     } catch { res.status(503).json({ error: "Validação indisponível. Acesso bloqueado." }); return; }
     const input = loginInput.safeParse(req.body);
     if (!input.success) { res.status(400).json({ error: "Confira e-mail e senha." }); return; }
-    if (!allowedEmail(input.data.email, config)) {
+    if (!(access?await access.permittedEmail(input.data.email):allowedEmail(input.data.email,config))) {
       res.status(403).json({ error: "Credenciais inválidas ou conta sem autorização." }); return;
     }
     try {
       const { data, error } = await client().auth.auth.signInWithPassword(input.data);
-      if (error || !data.session || !allowedVercelUser(data.user, config)) {
+      if (error || !data.session || !await resolve(data.user)) {
         res.status(403).json({ error: "Credenciais inválidas ou conta sem autorização." }); return;
       }
       res.json(await establish(res, data.session, data.user));
@@ -240,7 +243,7 @@ export function createProductionAuth(
       const saved = oauthSchema.parse(readCookie(req, OAUTH));
       if (saved.expiresAt <= Date.now() || req.query.error || typeof req.query.code !== "string") throw new Error("Expired");
       const { data, error } = await client(saved.values).auth.auth.exchangeCodeForSession(req.query.code);
-      if (error || !data.session || !allowedVercelUser(data.user, config)) throw new Error("Denied");
+      if (error || !data.session || !await resolve(data.user)) throw new Error("Denied");
       await establish(res, data.session, data.user!);
       res.redirect(303, `${origin}/?login=success`);
     } catch {
@@ -260,10 +263,12 @@ export function createProductionAuth(
   app.use("/api", async (req, res, next) => {
     if (res.locals.automation) return next();
     try {
-      if (!await authenticate(req, res)) {
+      const session=await authenticate(req,res);
+      if (!session) {
         clear(res, SESSION); res.status(401).json({ error: "Entre novamente para acessar o painel." }); return;
       }
-      next();
+      res.locals.actor=session.actor;
+      actorContext.run(session.actor,next);
     } catch { res.status(503).json({ error: "Validação indisponível. Acesso bloqueado." }); }
   });
   app.use((_err: unknown, _req: Request, res: Response, _next: express.NextFunction) => {

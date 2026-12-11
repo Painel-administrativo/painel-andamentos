@@ -1,3 +1,4 @@
+import {DatajudTemporario} from '../server/datajud-transporte';
 import assert from 'node:assert/strict';
 import {coletarRelatorio} from '../server/relatorios-routes';
 import {normalizarFonte,compararFonte} from '../server/relatorios-datajud';
@@ -21,4 +22,9 @@ assert.ok(ok.sql.includes("estado='ok'"));assert.ok(falha.sql.includes("estado='
 assert.equal(ok.params[2].novos.length,0);assert.ok(!falha.sql.includes('referencia='),'A failed consultation cannot overwrite the previous successful baseline');
 for(const u of updates){assert.ok(u.sql.includes('tentativa=$2'));assert.ok(u.sql.includes("r.estado='coletando'"));}
 assert.ok(falha.params[2].includes('Conferir diretamente no tribunal'));
+updates.length=0;
+const paused=await coletarRelatorio(pool,'report',async()=>{throw new DatajudTemporario(90,'Consulta DataJud HTTP 429');});
+assert.ok(paused.pausado);assert.equal(paused.esperaSegundos,90);
+assert.ok(updates.some(u=>u.sql.includes("estado='pendente'")),'The blocked item must be returned to pending for resume');
+assert.ok(!updates.some(u=>u.sql.includes("estado='inconclusivo'")),'A temporary failure must not sweep the portfolio into failures');
 console.log('PASS: batch collection preserves baseline on source failure and guards writes with lease token and report state.');
