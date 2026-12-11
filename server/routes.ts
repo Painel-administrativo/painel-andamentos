@@ -1,3 +1,4 @@
+import {registrarStripe,webhookStripe} from './stripe';
 import {permitirOperacaoPortal} from './portal-policy';
 import {registrarPortal} from './portal-routes';
 import {accessRepository,registrarUsuarios} from './usuarios';
@@ -91,6 +92,7 @@ export async function registerRoutes(
   app: Express
 ): Promise<Server> {
   // Meta callbacks authenticate through their signature, before session middleware.
+  webhookStripe(app,systemPool);
   registrarWebhookMeta(app, systemPool); // Legacy delivery callbacks only.
   registrarWebhookTwilio(app,systemPool);
   // Auth is always fail-closed. Old public publication URLs are protected too.
@@ -128,6 +130,7 @@ export async function registerRoutes(
    if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Sua área é de acompanhamento. Cadastros e curadoria são realizados pela consultoria.'});return;}
    next();
   });
+  registrarStripe(app,systemPool);
   registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
   // Histórico privado: somente a sessão autenticada pode ler esta rota.
   registrarEnviosTwilio(app, pool, id => storage.getPublicacaoPublicaPorId(id));

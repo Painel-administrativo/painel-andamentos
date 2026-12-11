@@ -24,8 +24,9 @@ function EditarGrupo({g,fechar,salvou}:{g:Grupo|null;fechar:()=>void;salvou:(id:
  </DialogContent></Dialog>;
 }
 function Previa({r,abrirColeta,ocupado,podeGerar,usarBase,periodo}:{r:Detalhe;abrirColeta:()=>void;ocupado:boolean;podeGerar:boolean;usarBase:()=>void;periodo:{inicio:string;fim:string}}) {
+ const [pendentesReconhecidos,setPendentesReconhecidos]=useState(false);
  const [texto,setTexto]=useState(r.texto),[conferido,setConferido]=useState(false),[aceito,setAceito]=useState(false),[baseRevisada,setBaseRevisada]=useState(false),[mensagem,setMensagem]=useState('');
- useEffect(()=>{setTexto(r.texto);setConferido(false);setAceito(false);setBaseRevisada(false);setMensagem('');},[r.id,r.versao,r.texto]);
+ useEffect(()=>{setTexto(r.texto);setConferido(false);setAceito(false);setPendentesReconhecidos(false);setBaseRevisada(false);setMensagem('');},[r.id,r.versao,r.texto]);
  const inconclusivos=r.itens.filter(i=>i.estado==='inconclusivo').length,pendentes=r.itens.filter(i=>['pendente','consultando'].includes(i.estado)).length;
  const editavel=r.estado==='rascunho'||(r.estado==='coletando'&&!!r.base_relatorio_id);
  const alterado=texto!==r.texto,partes=useMemo(()=>partesWhatsApp(r.texto),[r.texto]);

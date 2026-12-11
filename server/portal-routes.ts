@@ -6,7 +6,7 @@ import {z} from 'zod';
 import {currentActor} from './tenant-context';
 import {solicitarProcesso,publicarPortal,tribunalPortal} from '../shared/portal';
 const uuid=z.string().uuid();
-const fail=(res:Response,e:any)=>res.status(e instanceof z.ZodError?400:e?.code==='23505'?409:e?.code?503:400).json({error:e instanceof z.ZodError?'Confira os campos e a confirmação da publicação.':e?.code==='23505'?'Já existe um pedido pendente para este processo.':e?.code?'Não foi possível concluir a operação. Tente novamente.':e instanceof Error?e.message:'Operação indisponível.'});
+const fail=(res:Response,e:any)=>res.status(e?.code==='P3001'?409:e instanceof z.ZodError?400:e?.code==='23505'?409:e?.code?503:400).json({error:e?.code==='P3001'?'Encerre a assinatura ou o checkout antes de desvincular.':e instanceof z.ZodError?'Confira os campos e a confirmação da publicação.':e?.code==='23505'?'Já existe um pedido pendente para este processo.':e?.code?'Não foi possível concluir a operação. Tente novamente.':e instanceof Error?e.message:'Operação indisponível.'});
 async function cliente(db:Pick<Pool,'query'>,id:string){const r=await db.query("SELECT id,nome,email,ativo FROM public.painel_usuarios WHERE id=$1 AND papel='usuario'",[uuid.parse(id)]);if(!r.rows[0])throw Error('Cliente não encontrado.');return r.rows[0];}
 export function registrarPortal(app:Express,db:Pool,buscarPublicacao?:(id:number)=>Promise<any>){
  app.get('/api/portal',async(req,res)=>{try{
