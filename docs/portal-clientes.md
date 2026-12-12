@@ -6,7 +6,7 @@ O administrador mantém os cadastros de processos e contatos e prepara a curador
 
 ## Fluxo da consultoria
 
-1. Em **Usuários**, autorize o nome/e-mail do cliente e abra **Processos e atualizações**.
+1. No primeiro login com o Google, o cliente ganha uma conta individual. O pré-cadastro em **Usuários** é opcional. Para compartilhar processos, abra **Processos e atualizações**.
 2. Busque processos na carteira, selecione os desejados e use **Vincular selecionados**. O botão de seleção dos resultados facilita vincular um apelido de escritório inteiro. O vínculo não transfere nem duplica o cadastro.
 3. Escreva uma atualização ou use **Preparar prévia** em uma publicação com curadoria salva. A prévia reaproveita o teor, as datas, o prazo e a anotação atual; é necessário revisar o texto e o destinatário antes de **Publicar no portal do cliente**. O que já estava publicado permanece como uma cópia preservada, independentemente de futuras alterações nas anotações internas. A mesma atualização ativa não é duplicada no mesmo dia; uma atualização retirada pode ser publicada novamente.
 4. Use **Copiar link de acesso** para enviar o endereço ao cliente. O login Google autorizado identifica a área privada, sem token público de acesso aos processos.

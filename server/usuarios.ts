@@ -5,11 +5,29 @@ import {currentActor} from './tenant-context';
 import {z} from 'zod';
 export function accessRepository(db:Pool):AccessRepository{return{
  async permittedEmail(email){return !!(await db.query("SELECT 1 FROM public.painel_usuarios WHERE email=lower($1) AND ativo",[email.trim()])).rowCount;},
- async authorize(user){
+ async authorize(user,primeiroAcessoGoogle=false){
+  if(!user.id || !user.email_confirmed_at || !user.email)return null;
   const existing=await db.query('SELECT user_id AS uid,email,nome,papel AS role FROM public.painel_usuarios WHERE user_id=$1 AND email=lower($2) AND ativo',[user.id,user.email]);
   if(existing.rows[0])return existing.rows[0];
   const r=await db.query(`UPDATE public.painel_usuarios SET user_id=$1 WHERE email=lower($2) AND ativo AND user_id IS NULL RETURNING user_id AS uid,email,nome,papel AS role`,[user.id,user.email]);
-  return r.rows[0]??null;
+  if(r.rows[0] || !primeiroAcessoGoogle)return r.rows[0]??null;
+
+  // Só a troca do código OAuth pode criar uma conta. Nunca reativar um
+  // bloqueio ou substituir o proprietário em caso de conflito.
+  const email=user.email.trim().toLowerCase();
+  const google=user.identities?.find(i=>i.provider==='google' &&
+    i.identity_data?.email_verified===true &&
+    String(i.identity_data.email).trim().toLowerCase()===email);
+  if(!google || !z.string().email().max(254).safeParse(email).success)return null;
+  const nome=String(google.identity_data?.full_name||google.identity_data?.name||'').trim().slice(0,120)||email.split('@')[0];
+  const created=await db.query(`INSERT INTO public.painel_usuarios(user_id,email,nome,papel,ativo)
+    VALUES($1,$2,$3,'usuario',true) ON CONFLICT DO NOTHING
+    RETURNING user_id AS uid,email,nome,papel AS role`,[user.id,email,nome]);
+  if(created.rows[0])return created.rows[0];
+  // Um segundo login simultâneo pode encontrar a conta recém-criada.
+  return (await db.query(`SELECT user_id AS uid,email,nome,papel AS role
+    FROM public.painel_usuarios WHERE user_id=$1 AND email=$2 AND ativo AND papel='usuario'`,
+    [user.id,email])).rows[0]??null;
  }
 };}
 export function registrarUsuarios(app:Express,db:Pool){

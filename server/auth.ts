@@ -31,7 +31,7 @@ const oauthSchema = z.object({
 const SESSION = "__Host-painel-session";
 const OAUTH = "__Host-painel-oauth";
 export interface AccessRepository {
- authorize(user:User):Promise<Actor|null>;
+ authorize(user:User,primeiroAcessoGoogle?:boolean):Promise<Actor|null>;
  permittedEmail(email:string):Promise<boolean>;
 }
 export function allowedEmail(email:string|undefined|null,config:HostedConfig){return !!email&&email.toLowerCase()===config.adminEmail.toLowerCase();}
@@ -123,9 +123,9 @@ export function createProductionAuth(
     res.cookie(SESSION, value, { ...opts, maxAge: expiresAt - Date.now() });
     return { ticket: "", expiresAt,...actor };
   }
-  async function resolve(user:User|null):Promise<Actor|null>{
+  async function resolve(user:User|null,primeiroAcessoGoogle=false):Promise<Actor|null>{
    if(!user?.id||!user.email_confirmed_at||!user.email)return null;
-   if(access)return access.authorize(user);
+   if(access)return access.authorize(user,primeiroAcessoGoogle);
    return allowedVercelUser(user,config)?{uid:user.id,email:user.email,nome:user.email,role:'admin'}:null;
   }
   const refresh = injectedRefresh || (async (refreshToken: string) => {
@@ -243,7 +243,7 @@ export function createProductionAuth(
       const saved = oauthSchema.parse(readCookie(req, OAUTH));
       if (saved.expiresAt <= Date.now() || req.query.error || typeof req.query.code !== "string") throw new Error("Expired");
       const { data, error } = await client(saved.values).auth.auth.exchangeCodeForSession(req.query.code);
-      if (error || !data.session || !await resolve(data.user)) throw new Error("Denied");
+      if (error || !data.session || !await resolve(data.user,true)) throw new Error("Denied");
       await establish(res, data.session, data.user!);
       res.redirect(303, `${origin}/?login=success`);
     } catch {
