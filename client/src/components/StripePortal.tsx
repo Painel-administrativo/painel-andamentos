@@ -35,6 +35,7 @@ type Processo = {
 };
 type Dados = {
   ativo: boolean;
+  live: boolean;
   primeira: boolean;
   plano?: { id: string; estado: string; proxima: string };
   servicos: Servico[];
@@ -74,6 +75,7 @@ export function Catalogo<T extends { id: string; nome: string }>({
 }) {
   const q = useQuery<{
     ativo: boolean;
+    live: boolean;
     servicos: Servico[];
     fila: { cliente_id: string; total: number }[];
   }>({
@@ -87,7 +89,7 @@ export function Catalogo<T extends { id: string; nome: string }>({
   const valor = Math.round(Number(preco.replace(",", ".")) * 100);
   const m = useMutation({
     mutationFn: (s: { nome: string; valor: number | null }) =>
-      post(api, { acao: "catalogo", ...s }),
+      post(api, { acao: "catalogo", live: q.data?.live === true, ...s }),
     onSuccess: () => {
       N("");
       P("");
@@ -118,7 +120,9 @@ export function Catalogo<T extends { id: string; nome: string }>({
     );
   return (
     <section className="border rounded p-4 space-y-3">
-      <h3 className="font-semibold">Serviços avulsos · Todos os assinantes</h3>
+      <h3 className="font-semibold">
+        Serviços avulsos · {q.data.live ? "Cobranças reais" : "Modo de teste"}
+      </h3>
       <p className="text-sm">
         O preço vale para novos pedidos. Sem preço, o serviço fica indisponível.
       </p>
@@ -294,6 +298,7 @@ export function StripePortal({
   const url = api + (cliente ? "?cliente=" + cliente : "");
   const origem = useRef<HTMLButtonElement | null>(null);
   const [revisao, revisar] = useState<{
+    live: boolean;
     processo: Processo;
     servico: string;
     nome: string;
@@ -314,9 +319,10 @@ export function StripePortal({
     refetchInterval: (r) =>
       r.state.data?.plano?.estado === "pendente" ? 8000 : 30000,
   });
+  const live = q.data?.live === true;
   const m = useMutation({
     mutationFn: async (body: Record<string, unknown>) => {
-      const r = await post(url, body);
+      const r = await post(url, { live, ...body });
       if (r.url) window.location.assign(r.url);
       if (r.secret) {
         const stripe = await (
@@ -385,8 +391,8 @@ export function StripePortal({
                 className="mt-2 text-sm text-cyan-50 underline underline-offset-4"
                 onClick={() => navegar("Assinatura")}
               >
-                {r ? nomes[r.estado] || r.estado : "Ver plano mensal"} · Stripe
-                em teste
+                {r ? nomes[r.estado] || r.estado : "Ver plano mensal"} ·{" "}
+                {live ? "Stripe" : "Stripe em teste"}
               </button>
             </div>
             <div className="flex gap-5 sm:gap-9">
@@ -434,7 +440,9 @@ export function StripePortal({
         }
         className="rounded-xl border bg-card p-5 space-y-3"
       >
-        <h2 className="text-lg font-semibold">Plano mensal · Teste Stripe</h2>
+        <h2 className="text-lg font-semibold">
+          Plano mensal · {live ? "Cobrança recorrente" : "Teste Stripe"}
+        </h2>
         <p>
           <strong>R$ 49,99 por mês</strong> · Processos ilimitados com
           acompanhamento diário do DJEN.
@@ -449,8 +457,11 @@ export function StripePortal({
         </p>
         {!cliente && (
           <p className="text-sm">
-            Use cartão de teste. O cartão da assinatura será usado para os
-            serviços que você confirmar separadamente.
+            {live
+              ? "A assinatura será renovada mensalmente até o cancelamento."
+              : "Use cartão de teste."}{" "}
+            O cartão da assinatura será usado para os serviços que você
+            confirmar separadamente.
           </p>
         )}
         <div className="flex flex-wrap gap-2">
@@ -478,7 +489,9 @@ export function StripePortal({
               onClick={() => {
                 if (
                   confirm(
-                    "Cancelar imediatamente a assinatura de teste desta conta?",
+                    live
+                      ? "Cancelar agora? O acompanhamento será interrompido imediatamente."
+                      : "Cancelar imediatamente a assinatura de teste desta conta?",
                   )
                 )
                   m.mutate({ acao: "cancelar", id: r.id });
@@ -685,7 +698,8 @@ export function StripePortal({
               Serviços avulsos
             </h2>
             <p className="text-sm text-muted-foreground">
-              Modo de teste · Cada serviço é pago separadamente da mensalidade.
+              {!live && "Modo de teste · "}Cada serviço é pago separadamente da
+              mensalidade.
             </p>
             {(!ativo || !processos.length) && (
               <Button
@@ -744,6 +758,7 @@ export function StripePortal({
                     if (!escolhido || !s.valor) return;
                     origem.current = event.currentTarget;
                     revisar({
+                      live,
                       processo: escolhido,
                       servico: s.id,
                       nome: s.nome,
@@ -777,7 +792,7 @@ export function StripePortal({
                         PRAZZO
                       </span>
                       <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
-                        Modo de teste
+                        {live ? "Pagamento real" : "Modo de teste"}
                       </span>
                     </div>
                     <div className="space-y-1">
@@ -785,8 +800,10 @@ export function StripePortal({
                         Confirmar solicitação
                       </AlertDialogTitle>
                       <AlertDialogDescription>
-                        Confira o serviço e o processo. Esta simulação não gera
-                        cobrança real.
+                        Confira o serviço e o processo.{" "}
+                        {live
+                          ? "Ao confirmar, você autoriza a cobrança no cartão cadastrado."
+                          : "Esta simulação não gera cobrança real."}
                       </AlertDialogDescription>
                     </div>
                     <div className="rounded-xl border bg-muted/40 p-4 space-y-3 text-sm">
@@ -834,13 +851,14 @@ export function StripePortal({
                     </div>
                     <div className="flex items-center justify-between border-t pt-4">
                       <span className="text-sm font-medium">
-                        Total da simulação
+                        {live ? "Total a pagar" : "Total da simulação"}
                       </span>
                       <strong className="text-xl tabular-nums">
                         {reais(revisao.valor)}
                       </strong>
                     </div>
-                    {(!ativo ||
+                    {(revisao.live !== live ||
+                      !ativo ||
                       !servicos.some(
                         (s) =>
                           s.id === revisao.servico && s.valor === revisao.valor,
@@ -858,6 +876,7 @@ export function StripePortal({
                         className="sm:flex-1"
                         disabled={
                           m.isPending ||
+                          revisao.live !== live ||
                           !ativo ||
                           !servicos.some(
                             (s) =>
@@ -874,7 +893,9 @@ export function StripePortal({
                         }
                       >
                         <ShieldCheck aria-hidden className="size-4 mr-2" />
-                        Simular pagamento
+                        {live
+                          ? `Pagar ${reais(revisao.valor)}`
+                          : "Simular pagamento"}
                       </AlertDialogAction>
                     </div>
                   </div>

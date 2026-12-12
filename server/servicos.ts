@@ -3,8 +3,16 @@ import type Stripe from "stripe";
 import { z } from "zod";
 import { numeroPortal, tribunalPortal } from "../shared/portal";
 
-export async function registrarPagamento(db: Pool, pi: Stripe.PaymentIntent) {
-  if (pi.livemode || pi.currency !== "brl" || !pi.metadata.pedido) return;
+export const billingSchema = (live: boolean) =>
+  live ? "stripe_live" : "public";
+export async function registrarPagamento(
+  db: Pool,
+  pi: Stripe.PaymentIntent,
+  live = false,
+) {
+  const schema = billingSchema(live);
+  if (pi.livemode !== live || pi.currency !== "brl" || !pi.metadata.pedido)
+    return;
   const status =
     pi.status === "succeeded" && pi.amount_received === pi.amount
       ? "pago"
@@ -13,25 +21,31 @@ export async function registrarPagamento(db: Pool, pi: Stripe.PaymentIntent) {
         : null;
   if (status)
     await db.query(
-      `UPDATE public.painel_pedidos SET estado=$4 WHERE id::text=$1 AND pagamento=$2 AND valor=$3 AND estado='pendente'`,
+      `UPDATE ${schema}.painel_pedidos SET estado=$4 WHERE id::text=$1 AND pagamento=$2 AND valor=$3 AND estado='pendente'`,
       [pi.metadata.pedido, pi.id, pi.amount, status],
     );
 }
-export async function painel(db: Pool, u: string, admin: boolean) {
+export async function painel(
+  db: Pool,
+  u: string,
+  admin: boolean,
+  live = false,
+) {
+  const schema = billingSchema(live);
   const servicos = (
-    await db.query("SELECT * FROM public.painel_servicos ORDER BY nome")
+    await db.query(`SELECT * FROM ${schema}.painel_servicos ORDER BY nome`)
   ).rows;
   const pedidos = (
     await db.query(
       `SELECT o.id,o.estado,o.criado,o.valor,o.resposta,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
- FROM public.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN public.painel_servicos s ON s.id=o.servico
+ FROM ${schema}.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN ${schema}.painel_servicos s ON s.id=o.servico
  WHERE o.cliente_id=$1 ORDER BY o.criado DESC`,
       [u],
     )
   ).rows;
   const plano = (
     await db.query(
-      "SELECT id,estado,proxima FROM public.painel_planos WHERE cliente_id=$1 AND NOT encerrada",
+      `SELECT id,estado,proxima FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada`,
       [u],
     )
   ).rows[0];
@@ -81,7 +95,9 @@ export async function prepararPedido(
   cliente: string,
   assinatura: string,
   body: any,
+  live = false,
 ) {
+  const schema = billingSchema(live);
   const b = z
     .object({
       id: z.string().uuid(),
@@ -99,7 +115,7 @@ export async function prepararPedido(
       metodo = customer.invoice_settings.default_payment_method;
   }
   if (
-    sub.livemode ||
+    sub.livemode !== live ||
     !["active", "trialing"].includes(sub.status) ||
     typeof metodo !== "string" ||
     typeof sub.customer !== "string"
@@ -107,9 +123,9 @@ export async function prepararPedido(
     throw Error("cartao");
   const order = (
     await db.query(
-      `INSERT INTO public.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes)
+      `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes)
  SELECT $1,u.id,p.id,s.id,s.valor,$6 FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
- JOIN public.painel_servicos s ON s.id=$4 AND s.valor=$5
+ JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5
  WHERE u.id=$2 AND u.ativo AND p.id=$3
  ON CONFLICT(cliente_id,processo_id,servico) WHERE entregue IS NULL AND estado<>'cancelado'
  DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
@@ -142,11 +158,19 @@ export async function prepararPedido(
         },
         { idempotencyKey: order.id },
       );
+  if (
+    pi.livemode !== live ||
+    pi.currency !== "brl" ||
+    pi.amount !== order.valor ||
+    pi.metadata.pedido !== order.id ||
+    pi.customer !== sub.customer
+  )
+    throw Error("pagamento");
   await db.query(
-    "UPDATE public.painel_pedidos SET pagamento=$2 WHERE id=$1 AND (pagamento IS NULL OR pagamento=$2)",
+    `UPDATE ${schema}.painel_pedidos SET pagamento=$2 WHERE id=$1 AND (pagamento IS NULL OR pagamento=$2)`,
     [order.id, pi.id],
   );
-  await registrarPagamento(db, pi);
+  await registrarPagamento(db, pi, live);
   if (pi.status === "succeeded" || pi.status === "processing")
     return { aguarde: true };
   if (!pi.client_secret || pi.status === "canceled") throw Error("pagamento");

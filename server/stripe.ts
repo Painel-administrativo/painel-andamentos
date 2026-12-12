@@ -1,5 +1,6 @@
 import {
   painel,
+  billingSchema,
   gerenciar,
   prepararPedido,
   registrarPagamento,
@@ -11,6 +12,9 @@ import type { Pool } from "pg";
 import { currentActor } from "./tenant-context";
 
 export function config() {
+  const mode = process.env.STRIPE_MODE ?? "test";
+  if (mode !== "live" && mode !== "test") return;
+  const live = mode === "live";
   const {
     STRIPE_PUBLIC_KEY: publishable,
     STRIPE_SECRET_KEY: key,
@@ -18,8 +22,11 @@ export function config() {
     STRIPE_ORIGIN: origin,
   } = process.env;
   if (
-    !publishable?.startsWith("pk_test_") ||
-    !key?.startsWith("sk_test_") ||
+    (live &&
+      (process.env.VERCEL_ENV !== "production" ||
+        origin !== process.env.AUTH_ORIGIN?.replace(/\/$/, ""))) ||
+    !publishable?.startsWith(`pk_${mode}_`) ||
+    !key?.startsWith(`sk_${mode}_`) ||
     !secret?.startsWith("whsec_") ||
     !origin?.startsWith("https://")
   )
@@ -28,6 +35,7 @@ export function config() {
     if (new URL(origin).origin === origin)
       return {
         publishable,
+        live,
         stripe: new Stripe(key, { timeout: 8000, maxNetworkRetries: 1 }),
         secret,
         origin,
@@ -67,11 +75,12 @@ export function params(
     ],
   };
 }
-async function sync(db: Pool, s: Stripe.Subscription) {
-  if (s.livemode || !s.metadata.adesao) return;
+async function sync(db: Pool, s: Stripe.Subscription, live: boolean) {
+  const schema = billingSchema(live);
+  if (s.livemode !== live || !s.metadata.adesao) return;
   const ended = ["canceled", "incomplete_expired"].includes(s.status);
   await db.query(
-    `UPDATE public.painel_planos SET assinatura=$2,estado=$3,proxima=to_timestamp($4),encerrada=$5
+    `UPDATE ${schema}.painel_planos SET assinatura=$2,estado=$3,proxima=to_timestamp($4),encerrada=$5
  WHERE id::text=$1 AND NOT encerrada AND (assinatura IS NULL OR assinatura=$2)`,
     [
       s.metadata.adesao,
@@ -96,17 +105,18 @@ export function webhookStripe(app: Express, db: Pool) {
     } catch {
       return res.sendStatus(400);
     }
-    if (event.livemode) return res.sendStatus(400);
+    const schema = billingSchema(c.live);
+    if (event.livemode !== c.live) return res.sendStatus(400);
     try {
       if (
         event.type === "payment_intent.succeeded" ||
         event.type === "payment_intent.canceled"
       ) {
-        await registrarPagamento(db, event.data.object);
+        await registrarPagamento(db, event.data.object, c.live);
       } else if (event.type === "checkout.session.expired") {
         const s = event.data.object;
         await db.query(
-          "UPDATE public.painel_planos SET estado='expirada',encerrada=true WHERE id::text=$1 AND sessao=$2 AND assinatura IS NULL",
+          `UPDATE ${schema}.painel_planos SET estado='expirada',encerrada=true WHERE id::text=$1 AND sessao=$2 AND assinatura IS NULL`,
           [s.metadata?.adesao, s.id],
         );
       } else if (
@@ -118,7 +128,7 @@ export function webhookStripe(app: Express, db: Pool) {
       ) {
         const obj = event.data.object as Stripe.Subscription;
         if (obj.metadata?.adesao)
-          await sync(db, await c.stripe.subscriptions.retrieve(obj.id));
+          await sync(db, await c.stripe.subscriptions.retrieve(obj.id), c.live);
       }
       res.sendStatus(200);
     } catch {
@@ -132,26 +142,54 @@ export function registrarStripe(app: Express, db: Pool) {
       c = config();
     if (!a || a.system) return res.sendStatus(403);
 
+    if (!c && process.env.STRIPE_MODE && process.env.STRIPE_MODE !== "test")
+      return res.sendStatus(503);
+    const schema = billingSchema(c?.live === true);
+    if (
+      req.method === "POST" &&
+      (req.body?.live ?? false) !== (c?.live === true)
+    )
+      return res
+        .status(409)
+        .json({
+          error: "O ambiente mudou. Recarregue a página antes de continuar.",
+        });
     const admin = a.role === "admin";
     try {
+      if (
+        c?.live &&
+        !(
+          await db.query(
+            "SELECT to_regclass('stripe_live.ativado') IS NOT NULL AS pronto",
+          )
+        ).rows[0].pronto
+      )
+        return res.sendStatus(503);
       if (admin && !req.query.cliente && req.method === "GET") {
         if (
           !(
             await db.query(
-              "SELECT to_regclass('public.painel_servicos') IS NOT NULL AS pronta",
+              `SELECT to_regclass('${schema}.painel_servicos') IS NOT NULL AS pronta`,
             )
           ).rows[0].pronta
         )
           return res.json({ ativo: false });
         const servicos = (
-          await db.query("SELECT * FROM public.painel_servicos ORDER BY nome")
+          await db.query(
+            `SELECT * FROM ${schema}.painel_servicos ORDER BY nome`,
+          )
         ).rows;
         const fila = (
           await db.query(
-            "SELECT cliente_id,count(*)::int total FROM public.painel_pedidos WHERE estado='pago' GROUP BY cliente_id",
+            `SELECT cliente_id,count(*)::int total FROM ${schema}.painel_pedidos WHERE estado='pago' GROUP BY cliente_id`,
           )
         ).rows;
-        return res.json({ ativo: true, servicos, fila });
+        return res.json({
+          ativo: true,
+          live: c?.live === true,
+          servicos,
+          fila,
+        });
       }
       if (
         admin &&
@@ -168,7 +206,7 @@ export function registrarStripe(app: Express, db: Pool) {
           .nullable()
           .parse(req.body.valor);
         await db.query(
-          "INSERT INTO public.painel_servicos(nome,valor) VALUES($1,$2) ON CONFLICT(nome) DO UPDATE SET valor=excluded.valor",
+          `INSERT INTO ${schema}.painel_servicos(nome,valor) VALUES($1,$2) ON CONFLICT(nome) DO UPDATE SET valor=excluded.valor`,
           [nome, valor],
         );
         return res.json({ ok: true });
@@ -196,7 +234,7 @@ export function registrarStripe(app: Express, db: Pool) {
             await db.query(
               `SELECT pub.id,pub.texto,pub.nome_orgao,to_char(pub.data_disponibilizacao,'DD/MM/YYYY') AS data
       FROM public.publicacoes pub JOIN public.processos p ON p.id=pub.processo_id
-      WHERE ${admin ? "EXISTS(SELECT 1 FROM public.painel_pedidos o WHERE o.id=$1 AND o.cliente_id=$2 AND o.processo_id=p.id AND o.estado='pago')" : "p.id=$1 AND p.owner_uid=$2"} ORDER BY pub.data_disponibilizacao DESC,pub.id DESC LIMIT 11 OFFSET $3`,
+      WHERE ${admin ? `EXISTS(SELECT 1 FROM ${schema}.painel_pedidos o WHERE o.id=$1 AND o.cliente_id=$2 AND o.processo_id=p.id AND o.estado='pago')` : "p.id=$1 AND p.owner_uid=$2"} ORDER BY pub.data_disponibilizacao DESC,pub.id DESC LIMIT 11 OFFSET $3`,
               [
                 admin ? req.query.pedido : req.query.processo,
                 admin ? u.id : a.uid,
@@ -211,14 +249,15 @@ export function registrarStripe(app: Express, db: Pool) {
         }
         const primeira = !(
           await db.query(
-            "SELECT 1 FROM public.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1",
+            `SELECT 1 FROM ${schema}.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1`,
             [u.id],
           )
         ).rowCount;
         return res.json({
           ativo: true,
+          live: c.live,
           primeira,
-          ...(await painel(db, u.id, admin)),
+          ...(await painel(db, u.id, admin, c.live)),
         });
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
@@ -226,24 +265,25 @@ export function registrarStripe(app: Express, db: Pool) {
       if (!admin && acao === "cancelar-pedido") {
         const o = (
           await db.query(
-            "SELECT pagamento FROM public.painel_pedidos WHERE cliente_id=$1 AND id=$2 AND estado='pendente'",
+            `SELECT pagamento FROM ${schema}.painel_pedidos WHERE cliente_id=$1 AND id=$2 AND estado='pendente'`,
             [u.id, id],
           )
         ).rows[0];
         if (!o?.pagamento) return res.sendStatus(409);
         const pi = await c.stripe.paymentIntents.retrieve(o.pagamento);
         if (pi.status === "succeeded" || pi.status === "canceled")
-          await registrarPagamento(db, pi);
+          await registrarPagamento(db, pi, c.live);
         else
           await registrarPagamento(
             db,
             await c.stripe.paymentIntents.cancel(pi.id),
+            c.live,
           );
         return res.json({ ok: true });
       }
       if (admin && acao === "entregar") {
         const r = await db.query(
-          "UPDATE public.painel_pedidos SET resposta=$3,estado='entregue',entregue=now() WHERE id=$1 AND cliente_id=$2 AND estado='pago'",
+          `UPDATE ${schema}.painel_pedidos SET resposta=$3,estado='entregue',entregue=now() WHERE id=$1 AND cliente_id=$2 AND estado='pago'`,
           [
             id,
             u.id,
@@ -258,7 +298,7 @@ export function registrarStripe(app: Express, db: Pool) {
       ) {
         const ativo = (
           await db.query(
-            "SELECT assinatura FROM public.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND estado IN ('active','trialing')",
+            `SELECT assinatura FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND estado IN ('active','trialing')`,
             [u.id],
           )
         ).rows[0];
@@ -273,6 +313,7 @@ export function registrarStripe(app: Express, db: Pool) {
             u.id,
             ativo.assinatura,
             req.body,
+            c.live,
           );
           return res.json({ ...pedido, publica: c.publishable });
         }
@@ -286,14 +327,14 @@ export function registrarStripe(app: Express, db: Pool) {
       if (acao === "assinar" && !admin) {
         const row = (
           await db.query(
-            `INSERT INTO public.painel_planos(cliente_id) VALUES($1)
+            `INSERT INTO ${schema}.painel_planos(cliente_id) VALUES($1)
       ON CONFLICT(cliente_id) WHERE NOT encerrada DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
             [u.id],
           )
         ).rows[0];
         const primeira = !(
           await db.query(
-            "SELECT 1 FROM public.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1",
+            `SELECT 1 FROM ${schema}.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL LIMIT 1`,
             [u.id],
           )
         ).rowCount;
@@ -305,13 +346,14 @@ export function registrarStripe(app: Express, db: Pool) {
               params(row.id, u.email, c.origin, primeira),
               { idempotencyKey: row.id },
             );
+        if (session.livemode !== c.live) return res.sendStatus(409);
         await db.query(
-          "UPDATE public.painel_planos SET sessao=$2 WHERE id=$1",
+          `UPDATE ${schema}.painel_planos SET sessao=$2 WHERE id=$1`,
           [row.id, session.id],
         );
         if (session.status === "expired")
           await db.query(
-            "UPDATE public.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",
+            `UPDATE ${schema}.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL`,
             [row.id],
           );
         if (!session.url)
@@ -322,18 +364,22 @@ export function registrarStripe(app: Express, db: Pool) {
       }
       const row = (
         await db.query(
-          "SELECT * FROM public.painel_planos WHERE cliente_id=$1 AND id=$2 AND NOT encerrada",
+          `SELECT * FROM ${schema}.painel_planos WHERE cliente_id=$1 AND id=$2 AND NOT encerrada`,
           [u.id, id],
         )
       ).rows[0];
       if (!row) return res.sendStatus(404);
       if (acao === "cancelar") {
         if (row.assinatura)
-          await sync(db, await c.stripe.subscriptions.cancel(row.assinatura));
+          await sync(
+            db,
+            await c.stripe.subscriptions.cancel(row.assinatura),
+            c.live,
+          );
         else if (row.sessao) {
           await c.stripe.checkout.sessions.expire(row.sessao);
           await db.query(
-            "UPDATE public.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL",
+            `UPDATE ${schema}.painel_planos SET encerrada=true,estado='expirada' WHERE id=$1 AND assinatura IS NULL`,
             [id],
           );
         } else return res.sendStatus(409);
@@ -365,18 +411,14 @@ export function registrarStripe(app: Express, db: Pool) {
         e instanceof Error &&
         ["cartao", "pedido", "revisar", "pagamento"].includes(e.message)
       )
-        return res
-          .status(409)
-          .json({
-            error:
-              "Confira o cartão, o preço e os pedidos em andamento antes de prosseguir.",
-          });
-      res
-        .status(503)
-        .json({
+        return res.status(409).json({
           error:
-            "Stripe indisponível. Atualize o painel e confira a configuração de teste.",
+            "Confira o cartão, o preço e os pedidos em andamento antes de prosseguir.",
         });
+      res.status(503).json({
+        error:
+          "Stripe indisponível. Atualize o painel e confira a configuração da Stripe.",
+      });
     }
   }
   app.get("/api/portal/stripe", handle);
