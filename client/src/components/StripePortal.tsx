@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { CreditCard, ShieldCheck, FileText } from "lucide-react";
+import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel, AlertDialogAction } from "./ui/alert-dialog";
+import { useState, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "./ui/button";
@@ -236,6 +238,15 @@ function Diario({ id, cliente }: { id: string; cliente?: string }) {
 }
 export function StripePortal({ cliente }: { cliente?: string }) {
   const url = api + (cliente ? "?cliente=" + cliente : "");
+  const origem = useRef<HTMLButtonElement | null>(null);
+  const [revisao, revisar] = useState<{
+    processo: Processo;
+    servico: string;
+    nome: string;
+    valor: number;
+    instrucoes: string;
+    id: string;
+  } | null>(null);
   const [instrucoes, I] = useState("");
   const [numero, N] = useState(""),
     [apelido, A] = useState(""),
@@ -541,34 +552,81 @@ export function StripePortal({ cliente }: { cliente?: string }) {
                       o.estado === "pago",
                   )
                 }
-                onClick={() => {
-                  if (
-                    escolhido &&
-                    s.valor &&
-                    confirm(
-                      "Solicitar " +
-                        s.nome +
-                        " para " +
-                        cnjRelatorio(escolhido.numero) +
-                        " e pagar " +
-                        reais(s.valor) +
-                        " uma única vez no cartão cadastrado? Simulação.",
-                    )
-                  )
-                    m.mutate({
-                      acao: "comprar",
-                      instrucoes,
-                      id: crypto.randomUUID(),
-                      processo: escolhido.id,
-                      servico: s.id,
-                      valor: s.valor,
-                    });
+                onClick={(event) => {
+                  if (!escolhido || !s.valor) return;
+                  origem.current = event.currentTarget;
+                  revisar({
+                    processo: escolhido, servico: s.id, nome: s.nome,
+                    valor: s.valor, instrucoes, id: crypto.randomUUID(),
+                  });
                 }}
               >
                 Solicitar e pagar
               </Button>
             </div>
           ))}
+          <AlertDialog open={!!revisao} onOpenChange={(open) => { if (!open) revisar(null); }}>
+            {revisao && (
+              <AlertDialogContent
+                onCloseAutoFocus={(event) => {
+                  event.preventDefault();
+                  origem.current?.focus();
+                }}
+                className="w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl sm:rounded-2xl grid-cols-1 p-0 gap-0 shadow-2xl"
+              >
+                <div className="space-y-4 p-5 sm:p-6">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold tracking-widest text-primary">PRAZZO</span>
+                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Modo de teste</span>
+                  </div>
+                  <div className="space-y-1">
+                    <AlertDialogTitle className="text-xl">Confirmar solicitação</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Confira o serviço e o processo. Esta simulação não gera cobrança real.
+                    </AlertDialogDescription>
+                  </div>
+                  <div className="rounded-xl border bg-muted/40 p-4 space-y-3 text-sm">
+                    <div className="flex items-start gap-3">
+                      <FileText aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-semibold break-words">{revisao.nome}</p>
+                        {revisao.processo.apelido && <p className="break-words">{revisao.processo.apelido}</p>}
+                        <p className="text-xs tabular-nums text-muted-foreground break-words">{cnjRelatorio(revisao.processo.numero)}</p>
+                      </div>
+                    </div>
+                    {revisao.instrucoes.trim() && (
+                      <div className="border-t pt-3">
+                        <p className="text-xs text-muted-foreground mb-1">Instruções</p>
+                        <p className="whitespace-pre-wrap break-words">{revisao.instrucoes}</p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-3 text-sm">
+                    <CreditCard aria-hidden className="size-5 shrink-0 text-muted-foreground" />
+                    <div>Cartão cadastrado<p className="text-xs text-muted-foreground">Pagamento único, separado da mensalidade</p></div>
+                  </div>
+                  <div className="flex items-center justify-between border-t pt-4">
+                    <span className="text-sm font-medium">Total da simulação</span>
+                    <strong className="text-xl tabular-nums">{reais(revisao.valor)}</strong>
+                  </div>
+                  {(!ativo || !servicos.some(s => s.id === revisao.servico && s.valor === revisao.valor)) && (
+                    <p role="alert" className="text-sm text-destructive">As condições mudaram. Cancele e confira o preço atualizado.</p>
+                  )}
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                    <AlertDialogCancel className="mt-0">Cancelar</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="sm:flex-1"
+                      disabled={m.isPending || !ativo || !servicos.some(s => s.id === revisao.servico && s.valor === revisao.valor)}
+                      onClick={() => m.mutate({ ...revisao, acao: "comprar", processo: revisao.processo.id })}
+                    >
+                      <ShieldCheck aria-hidden className="size-4 mr-2" />
+                      Simular pagamento
+                    </AlertDialogAction>
+                  </div>
+                </div>
+              </AlertDialogContent>
+            )}
+          </AlertDialog>
           {m.variables?.acao === "comprar" && (
             <p role="status">
               {m.isError
