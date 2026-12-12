@@ -26,7 +26,7 @@ export function config() {
       (process.env.VERCEL_ENV !== "production" ||
         origin !== process.env.AUTH_ORIGIN?.replace(/\/$/, ""))) ||
     !publishable?.startsWith(`pk_${mode}_`) ||
-    !key?.startsWith(`sk_${mode}_`) ||
+    (!key?.startsWith(`sk_${mode}_`) && !key?.startsWith(`rk_${mode}_`)) ||
     !secret?.startsWith("whsec_") ||
     !origin?.startsWith("https://")
   )
