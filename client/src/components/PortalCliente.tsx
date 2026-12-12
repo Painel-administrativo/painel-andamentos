@@ -1,22 +1,286 @@
-import {StripePortal} from './StripePortal';
-import {useState} from 'react';
-import {useMutation,useQuery} from '@tanstack/react-query';
-import {apiRequest,queryClient} from '@/lib/queryClient';
-import {useAuth,LogoutButton} from './AuthGate';
-import {Button} from './ui/button';
-import {Input} from './ui/input';
-import {cnjRelatorio} from '@shared/relatorios';
-import {numeroPortal} from '@shared/portal';
-type Dados={processos:{id:number;numero:string;tribunal:string;apelido:string|null}[];atualizacoes:{id:string;processo_id:number;titulo:string;texto:string;publicado_em:string}[];solicitacoes:{id:string;numero:string;identificacao:string;observacao:string;estado:string;decisao:string|null;criado_em:string}[];maisAtualizacoes:boolean;maisSolicitacoes:boolean};
-export function PortalCliente(){
- const{user}=useAuth();const[pagina,setPagina]=useState(1),[pedidos,setPedidos]=useState(1),[numero,setNumero]=useState(''),[identificacao,setIdentificacao]=useState(''),[observacao,setObservacao]=useState('');
- const q=useQuery<Dados>({queryKey:['/api/portal',pagina,pedidos],queryFn:async()=>(await apiRequest('GET',`/api/portal?pagina=${pagina}&pedidos=${pedidos}`)).json(),staleTime:0,refetchInterval:60000});
- const solicitar=useMutation({mutationFn:async()=>(await apiRequest('POST','/api/portal/solicitacoes',{numero,identificacao,observacao})).json(),onSuccess:()=>{setNumero('');setIdentificacao('');setObservacao('');setPedidos(1);queryClient.invalidateQueries({queryKey:['/api/portal']});}});
- return <main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-7"><header className="flex gap-3 justify-between items-start"><div><h1 className="text-2xl font-semibold">Minha área de acompanhamento</h1><p className="text-sm text-muted-foreground">{user?.nome} · {user?.email}</p></div><LogoutButton/></header><StripePortal/>
- {q.isLoading&&<p>Carregando sua área…</p>}{q.isError&&<p role="alert" className="text-destructive">{q.error.message}</p>}
- <section className="space-y-3"><h2 className="text-xl font-semibold">Processos compartilhados pela consultoria ({q.data?.processos.length??0})</h2>{q.data?.processos.map(p=><article key={p.id} className="rounded border p-4"><p className="font-medium">{p.apelido||'Processo acompanhado'}</p><p className="text-sm font-mono">{cnjRelatorio(p.numero)} · {p.tribunal}</p></article>)}{q.data?.processos.length===0&&<p className="text-sm text-muted-foreground">Nenhum processo compartilhado.</p>}</section>
- <section className="space-y-3"><div className="flex items-center justify-between gap-2"><h2 className="text-xl font-semibold">Atualizações da consultoria</h2><Button variant="outline" size="sm" onClick={()=>void q.refetch()} disabled={q.isFetching}>Atualizar página</Button></div>{q.data?.atualizacoes.map(a=><article key={a.id} className="rounded border p-4 space-y-2"><h3 className="font-semibold">{a.titulo}</h3><p className="text-xs text-muted-foreground">{cnjRelatorio(q.data!.processos.find(p=>Number(p.id)===Number(a.processo_id))?.numero||'')} · Publicado em {new Date(a.publicado_em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</p><p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{a.texto}</p></article>)}{q.data?.atualizacoes.length===0&&<p className="text-sm text-muted-foreground">Nenhuma atualização publicada nesta página. Isso não certifica ausência de movimentação processual.</p>}<div className="flex gap-3 items-center"><Button variant="outline" size="sm" disabled={pagina===1} onClick={()=>setPagina(p=>p-1)}>Anteriores na lista</Button><span className="text-sm">Página {pagina}</span><Button variant="outline" size="sm" disabled={!q.data?.maisAtualizacoes} onClick={()=>setPagina(p=>p+1)}>Ver mais antigas</Button></div></section>
- <form className="rounded border p-4 space-y-3" onSubmit={e=>{e.preventDefault();solicitar.mutate();}}><h2 className="text-xl font-semibold">Solicitar vínculo à carteira da consultoria</h2><label className="block text-sm">Número CNJ<Input required disabled={solicitar.isPending} value={numero} maxLength={80} onChange={e=>{solicitar.reset();setNumero(e.target.value);}} placeholder="0000000-00.0000.0.00.0000"/></label><label className="block text-sm">Parte de interesse / identificação<Input disabled={solicitar.isPending} value={identificacao} maxLength={200} onChange={e=>{solicitar.reset();setIdentificacao(e.target.value);}}/></label><label className="block text-sm">Informações para a consultoria<textarea className="w-full mt-1 rounded border p-2 bg-background" rows={3} disabled={solicitar.isPending} value={observacao} maxLength={2000} onChange={e=>{solicitar.reset();setObservacao(e.target.value);}}/></label><Button disabled={solicitar.isPending||!numeroPortal(numero)}>Enviar solicitação</Button>{solicitar.isError&&<p role="alert" className="text-sm text-destructive">{solicitar.error.message}</p>}{solicitar.isSuccess&&<p role="status" className="text-sm">Solicitação enviada para análise. O processo será incluído após aprovação.</p>}</form>
- <section className="space-y-3"><h2 className="text-xl font-semibold">Histórico de solicitações de vínculo</h2>{q.data?.solicitacoes.map(s=><article className="rounded border p-4 text-sm space-y-1" key={s.id}><p className="font-medium">{cnjRelatorio(s.numero)} · {s.estado}</p>{s.identificacao&&<p>{s.identificacao}</p>}{s.decisao&&<p>Resposta da consultoria: {s.decisao}</p>}</article>)}{q.data?.solicitacoes.length===0&&<p className="text-sm text-muted-foreground">Nenhuma solicitação.</p>}<div className="flex gap-3 items-center"><Button variant="outline" size="sm" disabled={pedidos===1} onClick={()=>setPedidos(p=>p-1)}>Voltar</Button><span className="text-sm">Página {pedidos}</span><Button variant="outline" size="sm" disabled={!q.data?.maisSolicitacoes} onClick={()=>setPedidos(p=>p+1)}>Mais solicitações</Button></div></section>
- </main>;
+import { StripePortal } from "./StripePortal";
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useAuth, LogoutButton } from "./AuthGate";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { cnjRelatorio } from "@shared/relatorios";
+import { numeroPortal } from "@shared/portal";
+type Dados = {
+  processos: {
+    id: number;
+    numero: string;
+    tribunal: string;
+    apelido: string | null;
+  }[];
+  atualizacoes: {
+    id: string;
+    processo_id: number;
+    titulo: string;
+    texto: string;
+    publicado_em: string;
+  }[];
+  solicitacoes: {
+    id: string;
+    numero: string;
+    identificacao: string;
+    observacao: string;
+    estado: string;
+    decisao: string | null;
+    criado_em: string;
+  }[];
+  maisAtualizacoes: boolean;
+  maisSolicitacoes: boolean;
+};
+export function PortalCliente() {
+  const { user } = useAuth();
+  const [pagina, setPagina] = useState(1),
+    [pedidos, setPedidos] = useState(1),
+    [numero, setNumero] = useState(""),
+    [identificacao, setIdentificacao] = useState(""),
+    [observacao, setObservacao] = useState("");
+  const q = useQuery<Dados>({
+    queryKey: ["/api/portal", pagina, pedidos],
+    queryFn: async () =>
+      (
+        await apiRequest(
+          "GET",
+          `/api/portal?pagina=${pagina}&pedidos=${pedidos}`,
+        )
+      ).json(),
+    staleTime: 0,
+    refetchInterval: 60000,
+  });
+  const solicitar = useMutation({
+    mutationFn: async () =>
+      (
+        await apiRequest("POST", "/api/portal/solicitacoes", {
+          numero,
+          identificacao,
+          observacao,
+        })
+      ).json(),
+    onSuccess: () => {
+      setNumero("");
+      setIdentificacao("");
+      setObservacao("");
+      setPedidos(1);
+      queryClient.invalidateQueries({ queryKey: ["/api/portal"] });
+    },
+  });
+  return (
+    <main className="min-h-screen bg-muted/40 pb-12 [overflow-wrap:anywhere]">
+      <header className="border-b bg-card">
+        <div className="mx-auto max-w-6xl flex items-center gap-3 px-4 sm:px-8 py-4">
+          <div className="text-primary font-bold tracking-widest">PRAZZO</div>
+          <div className="ml-auto min-w-0 text-right text-sm">
+            <p className="font-medium truncate">{user?.nome}</p>
+            <p className="text-xs text-muted-foreground truncate">
+              {user?.email}
+            </p>
+          </div>
+          <LogoutButton />
+        </div>
+      </header>
+      <div className="mx-auto max-w-6xl p-3 sm:p-8">
+        <StripePortal>
+          <div className="space-y-5 [&>section]:bg-card [&>section]:rounded-xl [&>section]:border [&>section]:p-4 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:py-2">
+            {q.isLoading && <p>Carregando sua área…</p>}
+            {q.isError && (
+              <p role="alert" className="text-destructive">
+                {q.error.message}
+              </p>
+            )}
+            <section className="space-y-3">
+              <h2 className="text-xl font-semibold">
+                Processos compartilhados pela consultoria (
+                {q.data?.processos.length ?? 0})
+              </h2>
+              {q.data?.processos.map((p) => (
+                <article key={p.id} className="rounded border p-4">
+                  <p className="font-medium">
+                    {p.apelido || "Processo acompanhado"}
+                  </p>
+                  <p className="text-sm font-mono">
+                    {cnjRelatorio(p.numero)} · {p.tribunal}
+                  </p>
+                </article>
+              ))}
+              {q.data?.processos.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Nenhum processo compartilhado.
+                </p>
+              )}
+            </section>
+            <section className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xl font-semibold">
+                  Atualizações da consultoria
+                </h2>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void q.refetch()}
+                  disabled={q.isFetching}
+                >
+                  Atualizar página
+                </Button>
+              </div>
+              {q.data?.atualizacoes.map((a) => (
+                <article key={a.id} className="rounded border p-4 space-y-2">
+                  <h3 className="font-semibold">{a.titulo}</h3>
+                  <p className="text-xs text-muted-foreground">
+                    {cnjRelatorio(
+                      q.data!.processos.find(
+                        (p) => Number(p.id) === Number(a.processo_id),
+                      )?.numero || "",
+                    )}{" "}
+                    · Publicado em{" "}
+                    {new Date(a.publicado_em).toLocaleString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                    })}
+                  </p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                    {a.texto}
+                  </p>
+                </article>
+              ))}
+              {q.data?.atualizacoes.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma atualização publicada nesta página. Isso não certifica
+                  ausência de movimentação processual.
+                </p>
+              )}
+              <div className="flex gap-3 items-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pagina === 1}
+                  onClick={() => setPagina((p) => p - 1)}
+                >
+                  Voltar
+                </Button>
+                <span className="text-sm">Página {pagina}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!q.data?.maisAtualizacoes}
+                  onClick={() => setPagina((p) => p + 1)}
+                >
+                  Mais antigas
+                </Button>
+              </div>
+            </section>
+            <form
+              className="rounded-xl bg-card border p-4 space-y-3"
+              onSubmit={(e) => {
+                e.preventDefault();
+                solicitar.mutate();
+              }}
+            >
+              <h2 className="text-xl font-semibold">
+                Solicitar vínculo à carteira da consultoria
+              </h2>
+              <label className="block text-sm">
+                Número CNJ
+                <Input
+                  required
+                  disabled={solicitar.isPending}
+                  value={numero}
+                  maxLength={80}
+                  onChange={(e) => {
+                    solicitar.reset();
+                    setNumero(e.target.value);
+                  }}
+                  placeholder="0000000-00.0000.0.00.0000"
+                />
+              </label>
+              <label className="block text-sm">
+                Parte de interesse / identificação
+                <Input
+                  disabled={solicitar.isPending}
+                  value={identificacao}
+                  maxLength={200}
+                  onChange={(e) => {
+                    solicitar.reset();
+                    setIdentificacao(e.target.value);
+                  }}
+                />
+              </label>
+              <label className="block text-sm">
+                Informações para a consultoria
+                <textarea
+                  className="w-full mt-1 rounded border p-2 bg-background"
+                  rows={3}
+                  disabled={solicitar.isPending}
+                  value={observacao}
+                  maxLength={2000}
+                  onChange={(e) => {
+                    solicitar.reset();
+                    setObservacao(e.target.value);
+                  }}
+                />
+              </label>
+              <Button disabled={solicitar.isPending || !numeroPortal(numero)}>
+                Enviar solicitação
+              </Button>
+              {solicitar.isError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {solicitar.error.message}
+                </p>
+              )}
+              {solicitar.isSuccess && (
+                <p role="status" className="text-sm">
+                  Solicitação enviada para análise. O processo será incluído
+                  após aprovação.
+                </p>
+              )}
+            </form>
+            <section className="space-y-3">
+              <h2 className="text-xl font-semibold">
+                Histórico de solicitações de vínculo
+              </h2>
+              {q.data?.solicitacoes.map((s) => (
+                <article
+                  className="rounded border p-4 text-sm space-y-1"
+                  key={s.id}
+                >
+                  <p className="font-medium">
+                    {cnjRelatorio(s.numero)} · {s.estado}
+                  </p>
+                  {s.identificacao && <p>{s.identificacao}</p>}
+                  {s.decisao && <p>Resposta da consultoria: {s.decisao}</p>}
+                </article>
+              ))}
+              {q.data?.solicitacoes.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  Nenhuma solicitação.
+                </p>
+              )}
+              <div className="flex gap-3 items-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pedidos === 1}
+                  onClick={() => setPedidos((p) => p - 1)}
+                >
+                  Voltar
+                </Button>
+                <span className="text-sm">Página {pedidos}</span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!q.data?.maisSolicitacoes}
+                  onClick={() => setPedidos((p) => p + 1)}
+                >
+                  Avançar
+                </Button>
+              </div>
+            </section>
+          </div>
+        </StripePortal>
+      </div>
+    </main>
+  );
 }
