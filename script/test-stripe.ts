@@ -76,6 +76,10 @@ try {
   assert.equal(config(), undefined);
   process.env.VERCEL_ENV = "production";
   assert.equal(config()?.live, true);
+  process.env.STRIPE_SECRET_KEY = "rk_test_fixture";
+  assert.equal(config(), undefined);
+  process.env.STRIPE_SECRET_KEY = "rk_live_fixture";
+  assert.equal(config()?.live, true);
   assert.equal(await send(payload), 400);
   assert.equal(calls, 1);
   console.log("Stripe OK");
