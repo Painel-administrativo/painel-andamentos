@@ -17,23 +17,70 @@ try {
   const novo=conta('Novo@example.org');
   assert.equal(await repo.authorize(novo),null);
   assert.equal(await repo.permittedEmail(novo.email),false);
-  assert.equal(await repo.authorize({...novo,email_confirmed_at:null},true),null);
-  assert.equal(await repo.authorize({...novo,identities:[]},true),null);
-  assert.equal(await repo.authorize({...novo,email:'outro@example.org'},true),null);
-  assert.equal(await repo.authorize({...novo,identities:[{provider:'google',identity_data:{email:novo.email,email_verified:false}}]},true),null);
-  const resultados=await Promise.all([repo.authorize(novo,true),repo.authorize(novo,true)]);
+  assert.equal(await repo.authorize({...novo,email_confirmed_at:null},"google"),null);
+  assert.equal(await repo.authorize({...novo,identities:[]},"google"),null);
+  assert.equal(await repo.authorize({...novo,email:'outro@example.org'},"google"),null);
+  assert.equal(await repo.authorize({...novo,identities:[{provider:'google',identity_data:{email:novo.email,email_verified:false}}]},"google"),null);
+  const resultados=await Promise.all([repo.authorize(novo,"google"),repo.authorize(novo,"google")]);
   for(const r of resultados)assert.deepEqual(r,{uid:novo.id,email:'novo@example.org',nome:'Teste',role:'usuario'});
   assert.equal((await db.query('select * from painel_usuarios')).rows.length,1);
-  assert.equal(await repo.authorize(conta(novo.email),true),null);
+  assert.equal(await repo.authorize(conta(novo.email),"google"),null);
   await db.exec('update painel_usuarios set ativo=false');
-  assert.equal(await repo.authorize(novo,true),null);
+  assert.equal(await repo.authorize(novo,"google"),null);
   assert.equal(await repo.permittedEmail(novo.email),false);
   const admin=conta('admin@example.org');
   await db.query("insert into painel_usuarios values($1,$2,'Cesar','admin',true)",[admin.id,admin.email]);
-  assert.equal((await repo.authorize(admin,true))?.role,'admin');
-  assert.equal(await repo.authorize(conta(admin.email),true),null);
+  assert.equal((await repo.authorize(admin,"google"))?.role,'admin');
+  assert.equal(await repo.authorize(conta(admin.email),"google"),null);
   await db.exec("insert into painel_usuarios values(null,'convite@example.org','Nome original','usuario',true),(null,'bloqueado@example.org','Bloqueado','usuario',false)");
-  assert.equal((await repo.authorize(conta('convite@example.org'),true))?.nome,'Nome original');
-  assert.equal(await repo.authorize(conta('bloqueado@example.org'),true),null);
+  assert.equal((await repo.authorize(conta('convite@example.org'),"google"))?.nome,'Nome original');
+  assert.equal(await repo.authorize(conta('bloqueado@example.org'),"google"),null);
+  const senha=conta('senha@example.org');
+  senha.identities=[{provider:'email',identity_data:{email:senha.email}}];
+  assert.equal(await repo.authorize(senha,'email'),null);
+  senha.confirmation_sent_at='2026-11-30';
+  assert.equal(await repo.authorize({...senha,email_confirmed_at:null},'email'),null);
+  assert.equal((await repo.authorize(senha,'email'))?.role,'usuario');
+  assert.equal((await repo.authorize(senha))?.uid,senha.id);
+  await db.query('UPDATE painel_usuarios SET ativo=false WHERE user_id=$1',[senha.id]);
+  assert.equal(await repo.authorize(senha,'email'),null);
   console.log('PASS cadastro Google, isolamento de identidade, bloqueios, administrador e pré-cadastro');
 }finally{await db.close();}
+
+// Exercita as rotas reais com transporte do provedor simulado.
+import {createProductionAuth} from '../server/auth';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+const origin='https://painel.test';
+let liberado=true;
+const app=createProductionAuth({origin,url:'https://provider.test',key:'fixture',adminEmail:'admin@example.org',adminId:'admin',secret:randomBytes(32).toString('hex')},
+ {async allowLogin(){return liberado},async active(){return false},async create(){},async remove(){}},
+ undefined,undefined,{async permittedEmail(){return false},async authorize(){return null}});
+const server=app.listen(0,'127.0.0.1');
+await once(server,'listening');
+const root='http://127.0.0.1:'+(server.address() as any).port+'/api/auth/';
+const original=globalThis.fetch;
+let envios=0;
+globalThis.fetch=async(url,init)=>{
+ const alvo=new URL(String(url));
+ assert.equal(alvo.hostname,'provider.test');
+ assert.equal(alvo.pathname,'/auth/v1/signup');
+ assert.equal(alvo.searchParams.get('redirect_to'),origin+'/api/auth/confirmar-email');
+ envios++;
+ return Response.json({id:randomUUID(),email:'conta@example.org',identities:[]});
+};
+try{
+ const enviar=(extra={},origem=origin)=>original(root+'signup',{method:'POST',headers:{origin:origem,'content-type':'application/json'},body:JSON.stringify({email:'conta@example.org',password:'teste-local-1234',...extra})});
+ assert.equal((await enviar({papel:'admin'})).status,400);
+ assert.equal((await enviar({password:'curta'})).status,400);
+ assert.equal((await enviar({},'https://outra.test')).status,403);
+ liberado=false;assert.equal((await enviar()).status,429);liberado=true;
+ const r=await enviar();
+ assert.equal(r.status,202);assert.deepEqual(await r.json(),{ok:true});
+ assert.equal(r.headers.get('set-cookie'),null);
+ assert.equal(envios,1);
+ const redirect=await original(root+'confirmar-email?code=simulado',{redirect:'manual'});
+ assert.equal(redirect.headers.get('location'),origin+'/?login=email');
+ assert.equal(redirect.headers.get('set-cookie'),null);
+ console.log('PASS cadastro por e-mail, confirmação, limites e origem');
+}finally{globalThis.fetch=original;server.close();server.closeAllConnections();}
