@@ -1,5 +1,12 @@
 import { CreditCard, ShieldCheck, FileText } from "lucide-react";
-import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogCancel, AlertDialogAction } from "./ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "./ui/alert-dialog";
 import { useState, useRef } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -88,12 +95,27 @@ export function Catalogo<T extends { id: string; nome: string }>({
     },
   });
   if (q.isLoading) return <p role="status">Carregando serviços e pedidos…</p>;
-  if (q.isError || !q.data?.ativo || !Array.isArray(q.data.servicos) || !Array.isArray(q.data.fila))
-    return <section className="rounded border p-4 space-y-2">
-      <h3 className="font-semibold">Serviços avulsos</h3>
-      <p role="alert">Não foi possível carregar o catálogo de serviços e os pedidos.</p>
-      <Button variant="outline" disabled={q.isFetching} onClick={()=>void q.refetch()}>Tentar novamente</Button>
-    </section>;
+  if (
+    q.isError ||
+    !q.data?.ativo ||
+    !Array.isArray(q.data.servicos) ||
+    !Array.isArray(q.data.fila)
+  )
+    return (
+      <section className="rounded border p-4 space-y-2">
+        <h3 className="font-semibold">Serviços avulsos</h3>
+        <p role="alert">
+          Não foi possível carregar o catálogo de serviços e os pedidos.
+        </p>
+        <Button
+          variant="outline"
+          disabled={q.isFetching}
+          onClick={() => void q.refetch()}
+        >
+          Tentar novamente
+        </Button>
+      </section>
+    );
   return (
     <section className="border rounded p-4 space-y-3">
       <h3 className="font-semibold">Serviços avulsos · Todos os assinantes</h3>
@@ -135,7 +157,7 @@ export function Catalogo<T extends { id: string; nome: string }>({
         }}
       >
         <Input
-          className="w-56"
+          className="w-full"
           placeholder="Nome do serviço"
           aria-label="Nome do serviço"
           minLength={2}
@@ -236,7 +258,39 @@ function Diario({ id, cliente }: { id: string; cliente?: string }) {
     </div>
   );
 }
-export function StripePortal({ cliente }: { cliente?: string }) {
+import {
+  BriefcaseBusiness,
+  Layers,
+  ClipboardList,
+  MessagesSquare,
+  Search,
+  Plus,
+  Newspaper,
+} from "lucide-react";
+const secoes = [
+  ["Carteira", BriefcaseBusiness],
+  ["Serviços", Layers],
+  ["Pedidos", ClipboardList],
+  ["Consultoria", MessagesSquare],
+  ["Assinatura", CreditCard],
+] as const;
+type Secao = (typeof secoes)[number][0];
+export function StripePortal({
+  cliente,
+  children,
+}: {
+  cliente?: string;
+  children?: React.ReactNode;
+}) {
+  const [cadastrando, cadastrar] = useState(false);
+  const [aba, mudar] = useState<Secao>("Carteira");
+  const topo = useRef<HTMLElement>(null);
+  function navegar(destino: Secao) {
+    mudar(destino);
+    topo.current?.scrollIntoView({ block: "start" });
+    topo.current?.focus({ preventScroll: true });
+  }
+
   const url = api + (cliente ? "?cliente=" + cliente : "");
   const origem = useRef<HTMLButtonElement | null>(null);
   const [revisao, revisar] = useState<{
@@ -279,7 +333,9 @@ export function StripePortal({ cliente }: { cliente?: string }) {
       return r;
     },
     onSuccess: (_, b) => {
+      if (b.acao === "comprar") navegar("Pedidos");
       if (b.acao === "cadastrar") {
+        cadastrar(false);
         N("");
         A("");
         B("");
@@ -290,19 +346,94 @@ export function StripePortal({ cliente }: { cliente?: string }) {
       void q.refetch();
     },
   });
-  if (q.isError)
+  if (!q.data?.ativo)
     return (
-      <p role="alert">
-        Não foi possível consultar o plano. Tente atualizar a página.
-      </p>
+      <>
+        {q.isError ? (
+          <p role="alert">
+            Não foi possível consultar o plano.{" "}
+            <Button onClick={() => void q.refetch()}>Tentar novamente</Button>
+          </p>
+        ) : q.isLoading ? (
+          <p role="status">Carregando sua área…</p>
+        ) : null}
+        {children}
+      </>
     );
-  if (!q.data?.ativo) return null;
   const { plano: r, primeira, processos, servicos, pedidos } = q.data;
   const ativo = r && ["active", "trialing"].includes(r.estado);
+  const lista = processos.filter(
+    (p) =>
+      (p.apelido || "").toLowerCase().includes(busca.toLowerCase()) ||
+      p.numero.includes(busca) ||
+      cnjRelatorio(p.numero).includes(busca),
+  );
   const escolhido = processos.find((p) => String(p.id) === selecionado);
   return (
     <section className="space-y-5">
-      <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
+      {!cliente && (
+        <>
+          <div className="rounded-2xl bg-gradient-to-r from-slate-900 to-cyan-900 text-white p-5 sm:p-7 flex flex-wrap gap-5 justify-between items-center">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-teal-200 font-semibold">
+                Área do cliente
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-semibold mt-2">
+                Meus processos
+              </h1>
+              <button
+                className="mt-2 text-sm text-cyan-50 underline underline-offset-4"
+                onClick={() => navegar("Assinatura")}
+              >
+                {r ? nomes[r.estado] || r.estado : "Ver plano mensal"} · Stripe
+                em teste
+              </button>
+            </div>
+            <div className="flex gap-5 sm:gap-9">
+              {[
+                ["Na carteira", processos.length],
+                ["Pausados", processos.filter((p) => p.djen_pausado).length],
+                ["Pedidos", pedidos.length],
+              ].map(([nome, n]) => (
+                <div key={nome}>
+                  <strong className="block text-2xl">{n}</strong>
+                  <span className="text-xs text-cyan-100">{nome}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <nav
+            aria-label="Área do cliente"
+            ref={topo}
+            tabIndex={-1}
+            className="scroll-mt-3 grid grid-cols-5 rounded-xl bg-card border shadow-sm p-1 outline-none"
+          >
+            {secoes.map(([nome, Icon]) => (
+              <button
+                key={nome}
+                aria-current={aba === nome ? "page" : undefined}
+                onClick={() => mudar(nome)}
+                className={`flex items-center justify-center flex-col sm:flex-row gap-1 sm:gap-2 py-3 rounded-lg text-[10px] sm:text-sm font-medium ${aba === nome ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
+              >
+                <Icon aria-hidden size={17} />
+                {nome}
+              </button>
+            ))}
+          </nav>
+          <div hidden={aba !== "Consultoria"}>{children}</div>
+        </>
+      )}
+      {q.isError && (
+        <p role="alert">
+          Falha ao atualizar. Os dados exibidos podem estar desatualizados.
+        </p>
+      )}
+      <div
+        hidden={
+          !cliente && aba !== "Assinatura" && (aba !== "Carteira" || !!ativo)
+        }
+        className="rounded-xl border bg-card p-5 space-y-3"
+      >
         <h2 className="text-lg font-semibold">Plano mensal · Teste Stripe</h2>
         <p>
           <strong>R$ 49,99 por mês</strong> · Processos ilimitados com
@@ -374,71 +505,115 @@ export function StripePortal({ cliente }: { cliente?: string }) {
       )}
       {!cliente && (
         <>
-          <h2 className="font-semibold text-xl">
-            Minha carteira ({processos.length})
-          </h2>
-          {!ativo && (
-            <p className="text-sm">
-              Ative o plano para cadastrar processos, receber novas consultas e
-              contratar serviços.
+          <div hidden={aba !== "Carteira"} className="space-y-4">
+            <div className="flex gap-3 flex-wrap justify-between items-center">
+              <h2 className="font-semibold text-xl">Carteira</h2>
+              {processos.length > 0 && (
+                <div className="relative w-full sm:w-72 sm:ml-auto order-last sm:order-none">
+                  <Search
+                    aria-hidden
+                    className="absolute top-2.5 left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    className="pl-9 bg-card"
+                    aria-label="Buscar número ou apelido"
+                    placeholder="Buscar número ou apelido"
+                    value={busca}
+                    onChange={(e) => B(e.target.value)}
+                  />
+                </div>
+              )}
+              {ativo && processos.length > 0 && (
+                <Button
+                  variant="outline"
+                  aria-expanded={cadastrando}
+                  onClick={() => cadastrar(!cadastrando)}
+                >
+                  {cadastrando ? (
+                    "Fechar cadastro"
+                  ) : (
+                    <>
+                      <Plus size={16} className="mr-2" />
+                      Novo processo
+                    </>
+                  )}
+                </Button>
+              )}
+            </div>
+            {!ativo && (
+              <p className="text-sm">
+                Ative o plano para cadastrar processos, receber novas consultas
+                e contratar serviços.
+              </p>
+            )}
+            {ativo && (cadastrando || !processos.length) && (
+              <form
+                className="grid gap-3 md:grid-cols-[1fr_1fr_auto] bg-card border rounded-xl p-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  m.mutate({ acao: "cadastrar", numero, apelido });
+                }}
+              >
+                <Input
+                  aria-label="Número CNJ"
+                  placeholder="Número CNJ"
+                  className="w-full"
+                  required
+                  value={numero}
+                  onChange={(e) => N(e.target.value)}
+                />
+                <Input
+                  aria-label="Apelido"
+                  placeholder="Apelido opcional"
+                  className="w-full"
+                  value={apelido}
+                  maxLength={200}
+                  onChange={(e) => A(e.target.value)}
+                />
+                <Button disabled={m.isPending || !numeroPortal(numero)}>
+                  <Plus size={16} className="mr-2" /> Cadastrar processo
+                </Button>
+              </form>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Os processos ativos entram na próxima consulta diária. Pausar
+              mantém o histórico.
             </p>
-          )}
-          {ativo && (
-            <form
-              className="flex flex-wrap gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                m.mutate({ acao: "cadastrar", numero, apelido });
-              }}
-            >
-              <Input
-                aria-label="Número CNJ"
-                placeholder="Número CNJ"
-                className="w-64"
-                required
-                value={numero}
-                onChange={(e) => N(e.target.value)}
-              />
-              <Input
-                aria-label="Apelido"
-                placeholder="Apelido opcional"
-                className="w-56"
-                value={apelido}
-                maxLength={200}
-                onChange={(e) => A(e.target.value)}
-              />
-              <Button disabled={m.isPending || !numeroPortal(numero)}>
-                Cadastrar processo
-              </Button>
-            </form>
-          )}
-          <p className="text-sm">
-            Os processos ativos entram na próxima consulta diária. Pausar mantém
-            o histórico.
-          </p>
-          {processos.length > 5 && (
-            <Input
-              placeholder="Buscar número ou apelido"
-              value={busca}
-              onChange={(e) => B(e.target.value)}
-            />
-          )}
-          <div className="max-h-96 overflow-auto divide-y">
-            {processos
-              .filter(
-                (p) =>
-                  (p.apelido || "")
-                    .toLowerCase()
-                    .includes(busca.toLowerCase()) ||
-                  p.numero.includes(busca) ||
-                  cnjRelatorio(p.numero).includes(busca),
-              )
-              .map((p) => (
-                <article key={p.id} className="space-y-2 py-3">
-                  <p>
-                    {p.apelido} · {cnjRelatorio(p.numero)}{" "}
-                    {p.djen_pausado && " · Pausado"}
-                  </p>
+            <div className="space-y-3">
+              {!lista.length && (
+                <p className="p-6 text-center text-sm text-muted-foreground">
+                  {processos.length
+                    ? "Nenhum processo encontrado para essa busca."
+                    : "Sua carteira ainda está vazia."}
+                </p>
+              )}
+              {lista.map((p) => (
+                <article
+                  key={p.id}
+                  className="space-y-4 bg-card border rounded-xl shadow-sm p-4 sm:p-5"
+                >
+                  <div className="flex gap-3 items-start">
+                    <div className="rounded-lg bg-muted text-primary p-2 hidden sm:block">
+                      <BriefcaseBusiness size={21} />
+                    </div>
+                    <div>
+                      <h3 className="font-semibold">
+                        {p.apelido || "Processo"}
+                      </h3>
+                      <p className="text-sm text-muted-foreground tabular-nums">
+                        {cnjRelatorio(p.numero)}
+                      </p>
+                    </div>
+                    <span
+                      className={`ml-auto rounded-full text-xs px-2 py-1 ${p.djen_pausado || !ativo ? "bg-muted" : "bg-emerald-100 text-emerald-900"}`}
+                    >
+                      {p.djen_pausado
+                        ? "Pausado"
+                        : ativo
+                          ? "Ativo"
+                          : "Sem plano ativo"}
+                    </span>
+                  </div>
                   <div className="flex gap-2 flex-wrap">
                     <Button
                       size="sm"
@@ -447,7 +622,7 @@ export function StripePortal({ cliente }: { cliente?: string }) {
                         D(aberto === String(p.id) ? "" : String(p.id))
                       }
                     >
-                      Publicações DJEN
+                      <Newspaper size={15} className="mr-2" /> Publicações DJEN
                     </Button>
                     {ativo && (
                       <>
@@ -489,9 +664,7 @@ export function StripePortal({ cliente }: { cliente?: string }) {
                           onClick={() => {
                             I("");
                             S(String(p.id));
-                            document
-                              .getElementById("servicos")
-                              ?.scrollIntoView();
+                            navegar("Serviços");
                           }}
                         >
                           Solicitar serviço
@@ -502,205 +675,295 @@ export function StripePortal({ cliente }: { cliente?: string }) {
                   {aberto === String(p.id) && <Diario id={String(p.id)} />}
                 </article>
               ))}
-          </div>
-          <h2 id="servicos" className="font-semibold text-xl">
-            Serviços avulsos
-          </h2>
-          <select
-            aria-label="Processo para o serviço"
-            className="border rounded p-2 w-full bg-background"
-            value={selecionado}
-            onChange={(e) => {
-              I("");
-              S(e.target.value);
-            }}
-          >
-            <option value="">Escolha um processo</option>
-            {processos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {cnjRelatorio(p.numero)} · {p.apelido}
-              </option>
-            ))}
-          </select>
-          <textarea
-            className="border rounded p-2 w-full bg-background"
-            rows={3}
-            placeholder="Instruções para o serviço (opcional)"
-            maxLength={2000}
-            value={instrucoes}
-            onChange={(e) => I(e.target.value)}
-          />
-          {servicos.map((s) => (
-            <div
-              key={s.id}
-              className="flex items-center gap-2 justify-between flex-wrap"
-            >
-              <span>
-                {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
-              </span>
-              <Button
-                variant="outline"
-                disabled={
-                  !ativo ||
-                  !escolhido ||
-                  !s.valor ||
-                  m.isPending ||
-                  pedidos.some(
-                    (o) =>
-                      o.numero === escolhido?.numero &&
-                      o.nome === s.nome &&
-                      o.estado === "pago",
-                  )
-                }
-                onClick={(event) => {
-                  if (!escolhido || !s.valor) return;
-                  origem.current = event.currentTarget;
-                  revisar({
-                    processo: escolhido, servico: s.id, nome: s.nome,
-                    valor: s.valor, instrucoes, id: crypto.randomUUID(),
-                  });
-                }}
-              >
-                Solicitar e pagar
-              </Button>
             </div>
-          ))}
-          <AlertDialog open={!!revisao} onOpenChange={(open) => { if (!open) revisar(null); }}>
-            {revisao && (
-              <AlertDialogContent
-                onCloseAutoFocus={(event) => {
-                  event.preventDefault();
-                  origem.current?.focus();
-                }}
-                className="w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl sm:rounded-2xl grid-cols-1 p-0 gap-0 shadow-2xl"
+          </div>
+          <div
+            hidden={aba !== "Serviços"}
+            className="bg-card p-4 sm:p-6 rounded-xl border space-y-4"
+          >
+            <h2 id="servicos" className="font-semibold text-xl">
+              Serviços avulsos
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Modo de teste · Cada serviço é pago separadamente da mensalidade.
+            </p>
+            {(!ativo || !processos.length) && (
+              <Button
+                onClick={() => navegar(ativo ? "Carteira" : "Assinatura")}
               >
-                <div className="space-y-4 p-5 sm:p-6">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold tracking-widest text-primary">PRAZZO</span>
-                    <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">Modo de teste</span>
-                  </div>
-                  <div className="space-y-1">
-                    <AlertDialogTitle className="text-xl">Confirmar solicitação</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      Confira o serviço e o processo. Esta simulação não gera cobrança real.
-                    </AlertDialogDescription>
-                  </div>
-                  <div className="rounded-xl border bg-muted/40 p-4 space-y-3 text-sm">
-                    <div className="flex items-start gap-3">
-                      <FileText aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
-                      <div className="min-w-0 space-y-1">
-                        <p className="font-semibold break-words">{revisao.nome}</p>
-                        {revisao.processo.apelido && <p className="break-words">{revisao.processo.apelido}</p>}
-                        <p className="text-xs tabular-nums text-muted-foreground break-words">{cnjRelatorio(revisao.processo.numero)}</p>
+                {ativo ? "Cadastrar processo" : "Ver assinatura"}
+              </Button>
+            )}
+            <select
+              aria-label="Processo para o serviço"
+              className="border rounded-lg p-2 w-full min-w-0 bg-background"
+              value={selecionado}
+              onChange={(e) => {
+                I("");
+                S(e.target.value);
+              }}
+            >
+              <option value="">Escolha um processo</option>
+              {processos.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {cnjRelatorio(p.numero)} · {p.apelido}
+                </option>
+              ))}
+            </select>
+            <textarea
+              className="border rounded-lg p-2 w-full min-w-0 bg-background"
+              rows={3}
+              placeholder="Instruções para o serviço (opcional)"
+              maxLength={2000}
+              value={instrucoes}
+              onChange={(e) => I(e.target.value)}
+            />
+            {servicos.map((s) => (
+              <div
+                key={s.id}
+                className="flex items-center gap-2 justify-between flex-wrap border-t pt-4"
+              >
+                <span>
+                  {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
+                </span>
+                <Button
+                  variant="outline"
+                  disabled={
+                    !ativo ||
+                    !escolhido ||
+                    !s.valor ||
+                    m.isPending ||
+                    pedidos.some(
+                      (o) =>
+                        o.numero === escolhido?.numero &&
+                        o.nome === s.nome &&
+                        o.estado === "pago",
+                    )
+                  }
+                  onClick={(event) => {
+                    if (!escolhido || !s.valor) return;
+                    origem.current = event.currentTarget;
+                    revisar({
+                      processo: escolhido,
+                      servico: s.id,
+                      nome: s.nome,
+                      valor: s.valor,
+                      instrucoes,
+                      id: crypto.randomUUID(),
+                    });
+                  }}
+                >
+                  Solicitar e pagar
+                </Button>
+              </div>
+            ))}
+            <AlertDialog
+              open={!!revisao}
+              onOpenChange={(open) => {
+                if (!open) revisar(null);
+              }}
+            >
+              {revisao && (
+                <AlertDialogContent
+                  onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    origem.current?.focus();
+                  }}
+                  className="w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl sm:rounded-2xl grid-cols-1 p-0 gap-0 shadow-2xl"
+                >
+                  <div className="space-y-4 p-5 sm:p-6">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold tracking-widest text-primary">
+                        PRAZZO
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-medium text-amber-900">
+                        Modo de teste
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <AlertDialogTitle className="text-xl">
+                        Confirmar solicitação
+                      </AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Confira o serviço e o processo. Esta simulação não gera
+                        cobrança real.
+                      </AlertDialogDescription>
+                    </div>
+                    <div className="rounded-xl border bg-muted/40 p-4 space-y-3 text-sm">
+                      <div className="flex items-start gap-3">
+                        <FileText
+                          aria-hidden
+                          className="mt-0.5 size-5 shrink-0 text-primary"
+                        />
+                        <div className="min-w-0 space-y-1">
+                          <p className="font-semibold break-words">
+                            {revisao.nome}
+                          </p>
+                          {revisao.processo.apelido && (
+                            <p className="break-words">
+                              {revisao.processo.apelido}
+                            </p>
+                          )}
+                          <p className="text-xs tabular-nums text-muted-foreground break-words">
+                            {cnjRelatorio(revisao.processo.numero)}
+                          </p>
+                        </div>
+                      </div>
+                      {revisao.instrucoes.trim() && (
+                        <div className="border-t pt-3">
+                          <p className="text-xs text-muted-foreground mb-1">
+                            Instruções
+                          </p>
+                          <p className="whitespace-pre-wrap break-words">
+                            {revisao.instrucoes}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 text-sm">
+                      <CreditCard
+                        aria-hidden
+                        className="size-5 shrink-0 text-muted-foreground"
+                      />
+                      <div>
+                        Cartão cadastrado
+                        <p className="text-xs text-muted-foreground">
+                          Pagamento único, separado da mensalidade
+                        </p>
                       </div>
                     </div>
-                    {revisao.instrucoes.trim() && (
-                      <div className="border-t pt-3">
-                        <p className="text-xs text-muted-foreground mb-1">Instruções</p>
-                        <p className="whitespace-pre-wrap break-words">{revisao.instrucoes}</p>
-                      </div>
+                    <div className="flex items-center justify-between border-t pt-4">
+                      <span className="text-sm font-medium">
+                        Total da simulação
+                      </span>
+                      <strong className="text-xl tabular-nums">
+                        {reais(revisao.valor)}
+                      </strong>
+                    </div>
+                    {(!ativo ||
+                      !servicos.some(
+                        (s) =>
+                          s.id === revisao.servico && s.valor === revisao.valor,
+                      )) && (
+                      <p role="alert" className="text-sm text-destructive">
+                        As condições mudaram. Cancele e confira o preço
+                        atualizado.
+                      </p>
                     )}
+                    <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                      <AlertDialogCancel className="mt-0">
+                        Cancelar
+                      </AlertDialogCancel>
+                      <AlertDialogAction
+                        className="sm:flex-1"
+                        disabled={
+                          m.isPending ||
+                          !ativo ||
+                          !servicos.some(
+                            (s) =>
+                              s.id === revisao.servico &&
+                              s.valor === revisao.valor,
+                          )
+                        }
+                        onClick={() =>
+                          m.mutate({
+                            ...revisao,
+                            acao: "comprar",
+                            processo: revisao.processo.id,
+                          })
+                        }
+                      >
+                        <ShieldCheck aria-hidden className="size-4 mr-2" />
+                        Simular pagamento
+                      </AlertDialogAction>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 text-sm">
-                    <CreditCard aria-hidden className="size-5 shrink-0 text-muted-foreground" />
-                    <div>Cartão cadastrado<p className="text-xs text-muted-foreground">Pagamento único, separado da mensalidade</p></div>
-                  </div>
-                  <div className="flex items-center justify-between border-t pt-4">
-                    <span className="text-sm font-medium">Total da simulação</span>
-                    <strong className="text-xl tabular-nums">{reais(revisao.valor)}</strong>
-                  </div>
-                  {(!ativo || !servicos.some(s => s.id === revisao.servico && s.valor === revisao.valor)) && (
-                    <p role="alert" className="text-sm text-destructive">As condições mudaram. Cancele e confira o preço atualizado.</p>
-                  )}
-                  <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                    <AlertDialogCancel className="mt-0">Cancelar</AlertDialogCancel>
-                    <AlertDialogAction
-                      className="sm:flex-1"
-                      disabled={m.isPending || !ativo || !servicos.some(s => s.id === revisao.servico && s.valor === revisao.valor)}
-                      onClick={() => m.mutate({ ...revisao, acao: "comprar", processo: revisao.processo.id })}
-                    >
-                      <ShieldCheck aria-hidden className="size-4 mr-2" />
-                      Simular pagamento
-                    </AlertDialogAction>
-                  </div>
-                </div>
-              </AlertDialogContent>
-            )}
-          </AlertDialog>
-          {m.variables?.acao === "comprar" && (
-            <p role="status">
-              {m.isError
-                ? m.error.message
-                : m.isPending
-                  ? "Processando…"
-                  : "Confira abaixo a confirmação da Stripe. Não repita o pagamento."}
-            </p>
-          )}
+                </AlertDialogContent>
+              )}
+            </AlertDialog>
+          </div>
         </>
       )}
-      <h2 className="font-semibold text-lg">Pedidos de serviços</h2>
-      {!pedidos.length && <p className="text-sm">Nenhum pedido.</p>}
-      {pedidos.map((o) => (
-        <article className="rounded border p-3 space-y-2" key={o.id}>
-          <p>
-            {o.nome} · {reais(o.valor)} · {nomes[o.estado]}
+      <div hidden={!cliente && aba !== "Pedidos"} className="space-y-4">
+        {m.variables?.acao === "comprar" && (
+          <p role="status">
+            {m.isError
+              ? m.error.message
+              : m.isPending
+                ? "Processando…"
+                : "Confira o status do pedido antes de tentar novamente."}
           </p>
-          <p className="text-sm">
-            {data(new Date(o.criado))} · {cnjRelatorio(o.numero)} · {o.apelido}
-          </p>
-          {!cliente && o.estado === "pendente" && (
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={m.isPending}
-              onClick={() => {
-                if (
-                  confirm(
-                    "Cancelar a tentativa de pagamento ainda não concluída?",
-                  )
-                )
-                  m.mutate({ acao: "cancelar-pedido", id: o.id });
-              }}
-            >
-              Cancelar tentativa pendente
-            </Button>
-          )}
-          {o.instrucoes && (
-            <p className="whitespace-pre-wrap break-words">
-              Instruções · {o.instrucoes}
+        )}
+        <h2 className="font-semibold text-lg">Pedidos de serviços</h2>
+        {!pedidos.length && <p className="text-sm">Nenhum pedido.</p>}
+        {pedidos.map((o) => (
+          <article
+            className="rounded-xl border bg-card p-5 space-y-2"
+            key={o.id}
+          >
+            <p>
+              {o.nome} · {reais(o.valor)} · {nomes[o.estado]}
             </p>
-          )}
-          {cliente && o.estado === "pago" && (
-            <details>
-              <summary>Consultar publicações deste pedido</summary>
-              <Diario id={o.id} cliente={cliente} />
-            </details>
-          )}
-          {o.resposta && (
-            <p className="whitespace-pre-wrap break-words">{o.resposta}</p>
-          )}
-          {cliente && o.estado === "pago" && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const resposta = new FormData(e.currentTarget).get("resposta");
-                if (confirm("Publicar a entrega para este cliente?"))
-                  m.mutate({ acao: "entregar", id: o.id, resposta });
-              }}
-            >
-              <textarea
-                className="border rounded w-full p-2 bg-background"
-                placeholder="Texto da entrega ao cliente"
-                name="resposta"
-                rows={5}
-                maxLength={50000}
-                required
-              />
-              <Button disabled={m.isPending}>Entregar ao cliente</Button>
-            </form>
-          )}
-        </article>
-      ))}
+            <p className="text-sm">
+              {data(new Date(o.criado))} · {cnjRelatorio(o.numero)} ·{" "}
+              {o.apelido}
+            </p>
+            {!cliente && o.estado === "pendente" && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={m.isPending}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Cancelar a tentativa de pagamento ainda não concluída?",
+                    )
+                  )
+                    m.mutate({ acao: "cancelar-pedido", id: o.id });
+                }}
+              >
+                Cancelar tentativa pendente
+              </Button>
+            )}
+            {o.instrucoes && (
+              <p className="whitespace-pre-wrap break-words">
+                Instruções · {o.instrucoes}
+              </p>
+            )}
+            {cliente && o.estado === "pago" && (
+              <details>
+                <summary>Consultar publicações deste pedido</summary>
+                <Diario id={o.id} cliente={cliente} />
+              </details>
+            )}
+            {o.resposta && (
+              <p className="whitespace-pre-wrap break-words">{o.resposta}</p>
+            )}
+            {cliente && o.estado === "pago" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const resposta = new FormData(e.currentTarget).get(
+                    "resposta",
+                  );
+                  if (confirm("Publicar a entrega para este cliente?"))
+                    m.mutate({ acao: "entregar", id: o.id, resposta });
+                }}
+              >
+                <textarea
+                  className="border rounded w-full p-2 bg-background"
+                  placeholder="Texto da entrega ao cliente"
+                  name="resposta"
+                  rows={5}
+                  maxLength={50000}
+                  required
+                />
+                <Button disabled={m.isPending}>Entregar ao cliente</Button>
+              </form>
+            )}
+          </article>
+        ))}
+      </div>
     </section>
   );
 }
