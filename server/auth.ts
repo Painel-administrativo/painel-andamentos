@@ -3,7 +3,7 @@ import express, { type Request, type Response } from "express";
 import { createCipheriv, createDecipheriv, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { createClient, type Session, type User } from "@supabase/supabase-js";
 import { z } from "zod";
-import { loginInput } from "../shared/auth-schema";
+import { loginInput, signupInput } from "../shared/auth-schema";
 
 export type HostedConfig = {
   url?: string; key?: string; secret?: string; origin?: string;
@@ -31,7 +31,7 @@ const oauthSchema = z.object({
 const SESSION = "__Host-painel-session";
 const OAUTH = "__Host-painel-oauth";
 export interface AccessRepository {
- authorize(user:User,primeiroAcessoGoogle?:boolean):Promise<Actor|null>;
+ authorize(user:User,cadastro?:"google"|"email"):Promise<Actor|null>;
  permittedEmail(email:string):Promise<boolean>;
 }
 export function allowedEmail(email:string|undefined|null,config:HostedConfig){return !!email&&email.toLowerCase()===config.adminEmail.toLowerCase();}
@@ -123,9 +123,9 @@ export function createProductionAuth(
     res.cookie(SESSION, value, { ...opts, maxAge: expiresAt - Date.now() });
     return { ticket: "", expiresAt,...actor };
   }
-  async function resolve(user:User|null,primeiroAcessoGoogle=false):Promise<Actor|null>{
+  async function resolve(user:User|null,cadastro?:"google"|"email"):Promise<Actor|null>{
    if(!user?.id||!user.email_confirmed_at||!user.email)return null;
-   if(access)return access.authorize(user,primeiroAcessoGoogle);
+   if(access)return access.authorize(user,cadastro);
    return allowedVercelUser(user,config)?{uid:user.id,email:user.email,nome:user.email,role:'admin'}:null;
   }
   const refresh = injectedRefresh || (async (refreshToken: string) => {
@@ -200,6 +200,31 @@ export function createProductionAuth(
       res.json({ authenticated: true, ticket: "", expiresAt: session.expiresAt,uid:session.actor.uid,email:session.actor.email,nome:session.actor.nome,role:session.actor.role });
     } catch { res.status(503).json({ error: "Validação temporariamente indisponível." }); }
   });
+  app.post("/api/auth/signup", async (req,res) => {
+    if(!access){res.sendStatus(403);return;}
+    const input=signupInput.strict().safeParse(req.body);
+    if(!input.success){res.status(400).json({error:"Informe um e-mail válido e uma senha de 10 a 256 caracteres."});return;}
+    try{
+      if(!await sessions.allowLogin("signup")){
+        res.set("Retry-After","60").status(429).json({error:"Aguarde um minuto antes de tentar novamente."});return;
+      }
+      const {data,error}=await client().auth.auth.signUp({
+        email:input.data.email.toLowerCase(),password:input.data.password,
+        options:{emailRedirectTo:origin+"/api/auth/confirmar-email"}
+      });
+      if(error?.status===429){res.status(429).json({error:"Limite de envios atingido. Tente novamente mais tarde."});return;}
+      if(error?.code==="weak_password"){res.status(400).json({error:"Escolha uma senha mais forte."});return;}
+      if(data.session || (error && !["user_already_exists","email_exists"].includes(error.code||"")))throw Error("Signup unavailable");
+      // Não devolva o usuário, tokens ou a existência de uma conta.
+      res.status(202).json({ok:true});
+    }catch{res.status(503).json({error:"Não foi possível iniciar o cadastro. Tente novamente mais tarde."});}
+  });
+  // O provedor valida o link. O usuário faz login com senha inclusive se
+  // abriu a mensagem em outro dispositivo. Este retorno não concede sessão.
+  app.get("/api/auth/confirmar-email",(req,res)=>{
+    const ok=typeof req.query.code==="string" && !!req.query.code && !req.query.error;
+    res.redirect(303,origin+"/?login="+(ok?"email":"email-failed"));
+  });
   app.post("/api/auth/password", async (req, res) => {
     try {
       if (!await sessions.allowLogin("password")) {
@@ -208,18 +233,18 @@ export function createProductionAuth(
     } catch { res.status(503).json({ error: "Validação indisponível. Acesso bloqueado." }); return; }
     const input = loginInput.safeParse(req.body);
     if (!input.success) { res.status(400).json({ error: "Confira e-mail e senha." }); return; }
-    if (!(access?await access.permittedEmail(input.data.email):allowedEmail(input.data.email,config))) {
+    if (!access && !allowedEmail(input.data.email,config)) {
       res.status(403).json({ error: "Credenciais inválidas ou conta sem autorização." }); return;
     }
     try {
       const { data, error } = await client().auth.auth.signInWithPassword(input.data);
-      if (error || !data.session || !await resolve(data.user)) {
+      if (error || !data.session || !await resolve(data.user,"email")) {
         res.status(403).json({ error: "Credenciais inválidas ou conta sem autorização." }); return;
       }
       res.json(await establish(res, data.session, data.user));
     } catch { res.status(503).json({ error: "Não foi possível validar o acesso." }); }
   });
-  app.post("/api/auth/admin-signup", (_req, res) => res.status(403).json({ error: "Cadastro público desativado. Use a conta administradora." }));
+  app.post("/api/auth/admin-signup", (_req, res) => res.status(403).json({ error: "O cadastro público não cria administradores." }));
   app.post("/api/auth/google", async (_req, res) => {
     try {
       if (!await sessions.allowLogin("google")) {
@@ -243,7 +268,7 @@ export function createProductionAuth(
       const saved = oauthSchema.parse(readCookie(req, OAUTH));
       if (saved.expiresAt <= Date.now() || req.query.error || typeof req.query.code !== "string") throw new Error("Expired");
       const { data, error } = await client(saved.values).auth.auth.exchangeCodeForSession(req.query.code);
-      if (error || !data.session || !await resolve(data.user,true)) throw new Error("Denied");
+      if (error || !data.session || !await resolve(data.user,"google")) throw new Error("Denied");
       await establish(res, data.session, data.user!);
       res.redirect(303, `${origin}/?login=success`);
     } catch {

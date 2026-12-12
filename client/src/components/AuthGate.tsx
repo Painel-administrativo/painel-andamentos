@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { loginInput } from "@shared/auth-schema";
+import { loginInput, signupInput } from "@shared/auth-schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,7 @@ export function LegacyEntry() {
       <h1 className="text-xl font-semibold">Painel de Andamentos</h1>
       <p className="text-muted-foreground">O painel agora tem acesso protegido. Seus processos continuam no aplicativo.</p>
       <Button asChild><a href={target} target="_blank" rel="noopener noreferrer">Abrir painel com login</a></Button>
-      <p className="text-sm text-muted-foreground">Entre ou cadastre-se com sua conta Google.</p>
+      <p className="text-sm text-muted-foreground">Entre ou cadastre-se com o Google ou com e-mail e senha.</p>
     </div>
   </main>;
 }
@@ -39,6 +39,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cadastro, setCadastro] = useState(false);
+  const [aviso, setAviso] = useState("");
+  const [confirmacao, setConfirmacao] = useState("");
   const epoch = useRef(0);
   const identity=useRef<string|null>(null);
   const form = useForm({ resolver: zodResolver(loginInput), defaultValues: { email: "", password: "" } });
@@ -73,6 +76,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (result === "success" && area === "1") history.replaceState(null, "", location.pathname + "#/minha-area");
       } catch { /* Navegador com armazenamento desativado */ }
     }
+    if (result === "email") setAviso("Entre com seu e-mail e senha para concluir o acesso.");
+    if (result === "email-failed") setError("O link de confirmação é inválido ou expirou. Tente novamente.");
     if (result === "failed") setError("Não foi possível concluir o acesso. Tente novamente com o Google. Se sua conta estiver bloqueada, procure a administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
@@ -90,10 +95,19 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   async function passwordLogin(value: { email: string; password: string }) {
     setBusy(true); setError("");
     try {
+      if (cadastro) {
+        const dados=signupInput.safeParse(value);
+        if(!dados.success){setError("A senha deve ter entre 10 e 256 caracteres.");return;}
+        if(confirmacao!==value.password){setError("As senhas não coincidem.");return;}
+        await apiRequest("POST","/api/auth/signup",dados.data);
+        setCadastro(false);
+        setAviso("Se o endereço estiver disponível, você receberá um link de confirmação. Confira também o spam. Depois, entre com sua senha. Se já tiver conta, use o método de acesso original.");
+        return;
+      }
       const result = await (await apiRequest("POST", "/api/auth/password", value)).json();
       clear(); identity.current=result.uid;setSession(result); form.reset();
     } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); form.setValue("password", ""); }
+    finally { setBusy(false); form.setValue("password", ""); setConfirmacao(""); }
   }
   async function googleLogin() {
     setBusy(true); setError("");
@@ -118,13 +132,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     <section className="w-full max-w-md rounded-xl border bg-card p-7 shadow-sm space-y-6">
       <div className="flex gap-3 items-center text-primary"><Logo /><h1 className="text-xl font-semibold">Painel de Andamentos</h1></div>
       <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesse o PRAZZO</h2>
-        <p className="text-sm text-muted-foreground mt-2">No primeiro acesso com o Google, sua conta é criada automaticamente. O cadastro é gratuito e não inicia uma assinatura.</p></div>
+        <p className="text-sm text-muted-foreground mt-2">Crie sua conta gratuitamente com o Google ou com e-mail e senha. A assinatura é contratada separadamente.</p></div>
       <Button className="w-full" disabled={busy} onClick={googleLogin} data-testid="button-google">Entrar ou cadastrar-se com Google</Button>
-      <div className="text-center text-sm text-muted-foreground">Já tem senha do aplicativo?</div>
+      <div className="grid grid-cols-2 rounded-lg bg-muted p-1 gap-1" role="group" aria-label="Acesso com e-mail">
+        {[false,true].map(novo=><Button key={String(novo)} type="button" variant={cadastro===novo?"outline":"ghost"} aria-pressed={cadastro===novo} disabled={busy}
+          onClick={()=>{setCadastro(novo);setError("");setAviso("");setConfirmacao("");form.reset({email:form.getValues("email"),password:""});}}>
+          {novo?"Criar conta":"Entrar"}
+        </Button>)}
+      </div>
+      {aviso&&<p role="status" className="rounded-lg border p-3 text-sm">{aviso}</p>}
       <Form {...form}><form onSubmit={form.handleSubmit(passwordLogin)} className="space-y-4">
         <FormField control={form.control} name="email" render={({ field }) => <FormItem><FormLabel>E-mail</FormLabel><FormControl><Input {...field} type="email" autoComplete="username" data-testid="input-email" /></FormControl><FormMessage /></FormItem>} />
-        <FormField control={form.control} name="password" render={({ field }) => <FormItem><FormLabel>Senha do aplicativo</FormLabel><FormControl><Input {...field} type="password" autoComplete="current-password" data-testid="input-password" /></FormControl><FormMessage /></FormItem>} />
-        <Button className="w-full" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : "Entrar com senha"}</Button>
+        <FormField control={form.control} name="password" render={({ field }) => <FormItem><FormLabel>Senha do aplicativo</FormLabel><FormControl><Input {...field} type="password" autoComplete={cadastro?"new-password":"current-password"} data-testid="input-password" /></FormControl><FormMessage /></FormItem>} />
+        {cadastro&&<div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Use pelo menos 10 caracteres. Confirme o e-mail antes de entrar.</p>
+          <label className="block text-sm font-medium" htmlFor="confirmar-senha">Confirme a senha</label>
+          <Input id="confirmar-senha" type="password" autoComplete="new-password" required value={confirmacao} onChange={e=>setConfirmacao(e.target.value)}/>
+        </div>}
+        <Button className="w-full" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
       </form></Form>
       {error && <p className="text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
       <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>
