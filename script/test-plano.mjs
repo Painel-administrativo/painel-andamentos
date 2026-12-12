@@ -59,6 +59,7 @@ const stripe = {
   subscriptions: {
     retrieve: async () => ({
       status: "active",
+      livemode: false,
       customer: "cus",
       default_payment_method: "pm",
     }),
@@ -68,6 +69,7 @@ const stripe = {
       created++;
       pi = {
         ...data,
+        livemode: false,
         id: "pi",
         client_secret: "secret",
         status: "requires_confirmation",
@@ -109,4 +111,59 @@ assert.equal((await painel(db, b.id, false)).pedidos.length, 0);
 console.log(
   "PASS: SQL migration, CNJ isolation, paused access, prices, repeated orders, settlement and separation",
 );
+await db.exec(fs.readFileSync("scripts/stripe-live.sql", "utf8"));
+const live = await painel(db, a.id, false, true);
+assert.equal(live.pedidos.length, 0);
+assert.equal(live.plano, undefined);
+assert.ok(live.servicos.every((s) => s.valor === null));
+assert.equal(live.processos.length, 1);
+await db.exec(fs.readFileSync("scripts/stripe-live-ativar.sql", "utf8"));
+assert.equal(
+  (await db.query("select * from painel_djen_ativos")).rows.length,
+  0,
+);
+await db.query(
+  "insert into stripe_live.painel_planos(cliente_id,estado) values($1,'trialing')",
+  [a.id],
+);
+await db.query("update processos set djen_pausado=false where id=$1", [id]);
+assert.equal(
+  (await db.query("select * from painel_djen_ativos")).rows.length,
+  1,
+);
+await assert.rejects(
+  prepararPedido(db, stripe, a.id, "sub", args, true),
+  /cartao/,
+);
+await db.query("update stripe_live.painel_servicos set valor=5000");
+stripe.subscriptions.retrieve = async () => ({
+  livemode: true,
+  status: "trialing",
+  default_payment_method: "pm",
+  customer: "cus",
+});
+stripe.paymentIntents.create = async (data) =>
+  (pi = {
+    ...data,
+    id: "pi_live",
+    livemode: true,
+    status: "requires_confirmation",
+    client_secret: "dummy",
+  });
+await prepararPedido(
+  db,
+  stripe,
+  a.id,
+  "sub",
+  { ...args, servico: live.servicos[0].id },
+  true,
+);
+const paid = { ...pi, status: "succeeded", amount_received: 5000 };
+await registrarPagamento(db, { ...paid, livemode: false }, true);
+assert.equal(
+  (await painel(db, a.id, false, true)).pedidos[0].estado,
+  "pendente",
+);
+await registrarPagamento(db, paid, true);
+assert.equal((await painel(db, a.id, false, true)).pedidos[0].estado, "pago");
 await db.close();

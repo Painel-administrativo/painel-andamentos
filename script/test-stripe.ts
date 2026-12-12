@@ -66,6 +66,18 @@ try {
   assert.equal(calls, 0);
   assert.equal(await send(payload), 200);
   assert.equal(calls, 1);
+  process.env.STRIPE_MODE = "live";
+  process.env.VERCEL_ENV = "production";
+  process.env.AUTH_ORIGIN = c.origin;
+  assert.equal(config(), undefined);
+  process.env.STRIPE_PUBLIC_KEY = "pk_live_fixture";
+  process.env.STRIPE_SECRET_KEY = "sk_live_fixture";
+  process.env.VERCEL_ENV = "preview";
+  assert.equal(config(), undefined);
+  process.env.VERCEL_ENV = "production";
+  assert.equal(config()?.live, true);
+  assert.equal(await send(payload), 400);
+  assert.equal(calls, 1);
   console.log("Stripe OK");
 } finally {
   server.close();
