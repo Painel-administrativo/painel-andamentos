@@ -29,7 +29,7 @@ export function LegacyEntry() {
       <h1 className="text-xl font-semibold">Painel de Andamentos</h1>
       <p className="text-muted-foreground">O painel agora tem acesso protegido. Seus processos continuam no aplicativo.</p>
       <Button asChild><a href={target} target="_blank" rel="noopener noreferrer">Abrir painel com login</a></Button>
-      <p className="text-sm text-muted-foreground">Entre com sua conta administradora do Google.</p>
+      <p className="text-sm text-muted-foreground">Entre ou cadastre-se com sua conta Google.</p>
     </div>
   </main>;
 }
@@ -73,7 +73,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (result === "success" && area === "1") history.replaceState(null, "", location.pathname + "#/minha-area");
       } catch { /* Navegador com armazenamento desativado */ }
     }
-    if (result === "failed") setError("Login cancelado, expirado ou conta não autorizada. Use uma conta autorizada pela administração.");
+    if (result === "failed") setError("Não foi possível concluir o acesso. Tente novamente com o Google. Se sua conta estiver bloqueada, procure a administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
     const expired = () => { clear(); setError("Sua sessão terminou. Entre novamente."); setLoading(false); };
@@ -117,10 +117,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   return <main className="min-h-screen grid place-items-center bg-background text-foreground p-5">
     <section className="w-full max-w-md rounded-xl border bg-card p-7 shadow-sm space-y-6">
       <div className="flex gap-3 items-center text-primary"><Logo /><h1 className="text-xl font-semibold">Painel de Andamentos</h1></div>
-      <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesso restrito</h2>
-        <p className="text-sm text-muted-foreground mt-2">Entre com o e-mail autorizado pela administração. Para o primeiro acesso, use Entrar com Google.</p></div>
-      <Button className="w-full" disabled={busy} onClick={googleLogin} data-testid="button-google">Entrar com Google</Button>
-      <div className="text-center text-sm text-muted-foreground">ou use sua senha do aplicativo</div>
+      <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesse o PRAZZO</h2>
+        <p className="text-sm text-muted-foreground mt-2">No primeiro acesso com o Google, sua conta é criada automaticamente. O cadastro é gratuito e não inicia uma assinatura.</p></div>
+      <Button className="w-full" disabled={busy} onClick={googleLogin} data-testid="button-google">Entrar ou cadastrar-se com Google</Button>
+      <div className="text-center text-sm text-muted-foreground">Já tem senha do aplicativo?</div>
       <Form {...form}><form onSubmit={form.handleSubmit(passwordLogin)} className="space-y-4">
         <FormField control={form.control} name="email" render={({ field }) => <FormItem><FormLabel>E-mail</FormLabel><FormControl><Input {...field} type="email" autoComplete="username" data-testid="input-email" /></FormControl><FormMessage /></FormItem>} />
         <FormField control={form.control} name="password" render={({ field }) => <FormItem><FormLabel>Senha do aplicativo</FormLabel><FormControl><Input {...field} type="password" autoComplete="current-password" data-testid="input-password" /></FormControl><FormMessage /></FormItem>} />
