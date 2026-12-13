@@ -20,7 +20,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cnjRelatorio } from "@shared/relatorios";
-import { numeroPortal } from "@shared/portal";
+import { ImportarCarteira } from "./ImportarCarteira";
+import { LIMITE_CARTEIRA, numeroPortal } from "@shared/portal";
 
 type Servico = { id: string; nome: string; valor: number | null };
 type Pedido = {
@@ -480,7 +481,7 @@ export function StripePortal({
           queryKey: ["status-pagamento", url],
         });
       }
-      if (b.acao === "cadastrar") {
+      if (b.acao === "cadastrar" || b.acao === "importar") {
         cadastrar(false);
         N("");
         A("");
@@ -584,7 +585,7 @@ export function StripePortal({
           Plano mensal · {live ? "Cobrança recorrente" : "Teste Stripe"}
         </h2>
         <p>
-          <strong>R$ 49,99 por mês</strong> · Processos ilimitados com
+          <strong>R$ 49,99 por mês</strong> · Até 500 processos com
           acompanhamento diário do DJEN.
         </p>
         <p className="text-sm">
@@ -654,7 +655,7 @@ export function StripePortal({
       {m.isPending && m.variables?.acao === "comprar" && (
         <p role="status">Confirmando o pagamento. Não repita a solicitação.</p>
       )}
-      {m.isError && (
+      {m.isError && m.variables?.acao !== "importar" && (
         <p role="alert" className="text-destructive">
           {m.error.message}
         </p>
@@ -679,22 +680,24 @@ export function StripePortal({
                   />
                 </div>
               )}
-              {ativo && processos.length > 0 && (
-                <Button
-                  variant="outline"
-                  aria-expanded={cadastrando}
-                  onClick={() => cadastrar(!cadastrando)}
-                >
-                  {cadastrando ? (
-                    "Fechar cadastro"
-                  ) : (
-                    <>
-                      <Plus size={16} className="mr-2" />
-                      Novo processo
-                    </>
-                  )}
-                </Button>
-              )}
+              {ativo &&
+                processos.length > 0 &&
+                processos.length < LIMITE_CARTEIRA && (
+                  <Button
+                    variant="outline"
+                    aria-expanded={cadastrando}
+                    onClick={() => cadastrar(!cadastrando)}
+                  >
+                    {cadastrando ? (
+                      "Fechar cadastro"
+                    ) : (
+                      <>
+                        <Plus size={16} className="mr-2" />
+                        Novo processo
+                      </>
+                    )}
+                  </Button>
+                )}
             </div>
             {!ativo && (
               <p className="text-sm">
@@ -702,35 +705,50 @@ export function StripePortal({
                 e contratar serviços.
               </p>
             )}
-            {ativo && (cadastrando || !processos.length) && (
-              <form
-                className="grid gap-3 md:grid-cols-[1fr_1fr_auto] bg-card border rounded-xl p-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  m.mutate({ acao: "cadastrar", numero, apelido });
+            {ativo && (
+              <ImportarCarteira
+                processos={processos}
+                ocupado={m.isPending}
+                enviar={async (itens) => {
+                  const resposta = await m.mutateAsync({
+                    acao: "importar",
+                    itens,
+                  });
+                  return resposta.inseridos;
                 }}
-              >
-                <Input
-                  aria-label="Número CNJ"
-                  placeholder="Número CNJ"
-                  className="w-full"
-                  required
-                  value={numero}
-                  onChange={(e) => N(e.target.value)}
-                />
-                <Input
-                  aria-label="Apelido"
-                  placeholder="Apelido opcional"
-                  className="w-full"
-                  value={apelido}
-                  maxLength={200}
-                  onChange={(e) => A(e.target.value)}
-                />
-                <Button disabled={m.isPending || !numeroPortal(numero)}>
-                  <Plus size={16} className="mr-2" /> Cadastrar processo
-                </Button>
-              </form>
+              />
             )}
+            {ativo &&
+              processos.length < LIMITE_CARTEIRA &&
+              (cadastrando || !processos.length) && (
+                <form
+                  className="grid gap-3 md:grid-cols-[1fr_1fr_auto] bg-card border rounded-xl p-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    m.mutate({ acao: "cadastrar", numero, apelido });
+                  }}
+                >
+                  <Input
+                    aria-label="Número CNJ"
+                    placeholder="Número CNJ"
+                    className="w-full"
+                    required
+                    value={numero}
+                    onChange={(e) => N(e.target.value)}
+                  />
+                  <Input
+                    aria-label="Apelido"
+                    placeholder="Apelido opcional"
+                    className="w-full"
+                    value={apelido}
+                    maxLength={200}
+                    onChange={(e) => A(e.target.value)}
+                  />
+                  <Button disabled={m.isPending || !numeroPortal(numero)}>
+                    <Plus size={16} className="mr-2" /> Cadastrar processo
+                  </Button>
+                </form>
+              )}
             <p className="text-xs text-muted-foreground">
               Os processos ativos entram na próxima consulta diária. Pausar
               mantém o histórico.

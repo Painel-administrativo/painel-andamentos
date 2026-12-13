@@ -1,7 +1,11 @@
 import type { Pool } from "pg";
 import type Stripe from "stripe";
 import { z } from "zod";
-import { numeroPortal, tribunalPortal } from "../shared/portal";
+import {
+  LIMITE_CARTEIRA,
+  numeroPortal,
+  tribunalPortal,
+} from "../shared/portal";
 
 export const billingSchema = (live: boolean) =>
   live ? "stripe_live" : "public";
@@ -118,15 +122,59 @@ export async function gerenciar(db: Pool, uid: string, body: any) {
         z.string().trim().max(200).parse(body.apelido) || null,
       ],
     );
-  if (body.acao === "cadastrar") {
-    const n = numeroPortal(z.string().max(80).parse(body.numero)),
-      t = n && tribunalPortal(n);
-    if (!t) throw Error("cnj");
-    return db.query(
-      `INSERT INTO public.processos(owner_uid,numero,tribunal,apelido,observacoes) VALUES($1,$2,$3,$4,'')
-   ON CONFLICT(owner_uid,numero) DO NOTHING RETURNING id`,
-      [uid, n, t, z.string().trim().max(200).parse(body.apelido) || null],
-    );
+  if (body.acao === "cadastrar" || body.acao === "importar") {
+    const itens = z
+      .array(
+        z.object({
+          numero: z.string().max(80),
+          apelido: z.string().trim().max(200).optional(),
+        }),
+      )
+      .min(1)
+      .max(LIMITE_CARTEIRA)
+      .parse(body.acao === "importar" ? body.itens : [body]);
+    const novos = new Map<
+      string,
+      { numero: string; tribunal: string; apelido: string | null }
+    >();
+    for (const item of itens) {
+      const numero = numeroPortal(item.numero);
+      const tribunal = numero && tribunalPortal(numero);
+      if (!numero || !tribunal) throw Error("cnj");
+      if (!novos.has(numero))
+        novos.set(numero, { numero, tribunal, apelido: item.apelido || null });
+    }
+    // Serializa os dois tipos de cadastro para o mesmo titular, inclusive em abas simultâneas.
+    const conn = await db.connect();
+    try {
+      await conn.query("BEGIN ISOLATION LEVEL READ COMMITTED");
+      const usuario = await conn.query(
+        "SELECT id FROM public.painel_usuarios WHERE user_id=$1 AND ativo AND papel='usuario' FOR UPDATE",
+        [uid],
+      );
+      if (!usuario.rows.length) throw Error("usuario");
+      const existentes = await conn.query(
+        "SELECT numero FROM public.processos WHERE owner_uid=$1",
+        [uid],
+      );
+      for (const row of existentes.rows)
+        novos.delete(row.numero.replace(/\D/g, ""));
+      if (existentes.rows.length + novos.size > LIMITE_CARTEIRA)
+        throw Error("limite");
+      const r = await conn.query(
+        `INSERT INTO public.processos(owner_uid,numero,tribunal,apelido,observacoes)
+ SELECT $1,numero,tribunal,apelido,'' FROM jsonb_to_recordset($2::jsonb) AS dados(numero text,tribunal text,apelido text)
+ ON CONFLICT(owner_uid,numero) DO NOTHING RETURNING id`,
+        [uid, JSON.stringify(Array.from(novos.values()))],
+      );
+      await conn.query("COMMIT");
+      return r;
+    } catch (e) {
+      await conn.query("ROLLBACK");
+      throw e;
+    } finally {
+      conn.release();
+    }
   }
   return db.query(
     "UPDATE public.processos SET djen_pausado=$3 WHERE owner_uid=$1 AND id=$2 RETURNING id",
