@@ -268,7 +268,7 @@ const secoes = [
   ["Carteira", BriefcaseBusiness],
   ["Serviços", Layers],
   ["Pedidos", ClipboardList],
-  ["Consultoria", MessagesSquare],
+  ["Curadoria", MessagesSquare],
   ["Assinatura", CreditCard],
 ] as const;
 type Secao = (typeof secoes)[number][0];
@@ -435,7 +435,7 @@ export function StripePortal({
               </button>
             ))}
           </nav>
-          <div hidden={aba !== "Consultoria"}>{children}</div>
+          <div hidden={aba !== "Curadoria"}>{children}</div>
         </>
       )}
       {q.isError && (

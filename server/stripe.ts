@@ -175,7 +175,7 @@ export function registrarStripe(app: Express, db: Pool) {
           return res.json({ ativo: false });
         const servicos = (
           await db.query(
-            `SELECT * FROM ${schema}.painel_servicos ORDER BY nome`,
+            `SELECT * FROM ${schema}.painel_servicos WHERE removido_em IS NULL ORDER BY nome`,
           )
         ).rows;
         const fila = (
@@ -193,9 +193,18 @@ export function registrarStripe(app: Express, db: Pool) {
       if (
         admin &&
         req.method === "POST" &&
-        req.body?.acao === "catalogo" &&
+        ["catalogo", "remover-servico"].includes(req.body?.acao) &&
         req.get("origin") === process.env.AUTH_ORIGIN?.replace(/\/$/, "")
       ) {
+        if (req.body.acao === "remover-servico") {
+          const id = z.string().uuid().parse(req.body.id);
+          const r = await db.query(
+            `UPDATE ${schema}.painel_servicos SET removido_em=now(),valor=NULL
+             WHERE id=$1 AND removido_em IS NULL`,
+            [id],
+          );
+          return res.status(r.rowCount ? 200 : 409).json({ ok: !!r.rowCount });
+        }
         const nome = z.string().trim().min(2).max(100).parse(req.body.nome);
         const valor = z
           .number()
@@ -213,11 +222,13 @@ export function registrarStripe(app: Express, db: Pool) {
         const args = [nome, valor, regras.observacao];
         const saved = regras.id
           ? await db.query(
-              `UPDATE ${schema}.painel_servicos SET valor=$2,observacao=$3 WHERE nome=$1 AND id=$4 RETURNING id`,
+              `UPDATE ${schema}.painel_servicos SET valor=$2,observacao=$3 WHERE nome=$1 AND id=$4 AND removido_em IS NULL RETURNING id`,
               [...args, regras.id],
             )
           : await db.query(
-              `INSERT INTO ${schema}.painel_servicos(nome,valor,observacao) VALUES($1,$2,$3) ON CONFLICT(nome) DO NOTHING RETURNING id`,
+              `INSERT INTO ${schema}.painel_servicos(nome,valor,observacao) VALUES($1,$2,$3) ON CONFLICT(nome) DO UPDATE
+               SET removido_em=NULL,valor=excluded.valor,observacao=excluded.observacao
+               WHERE painel_servicos.removido_em IS NOT NULL RETURNING id`,
               args,
             );
         if (!saved.rows.length)

@@ -61,6 +61,23 @@ export function Catalogo({
       void q.refetch();
     },
   });
+  const [alvo, selecionar] = useState<Servico | null>(null);
+  const remover = useMutation({
+    mutationFn: (s: Servico) =>
+      apiRequest("POST", api, {
+        acao: "remover-servico",
+        id: s.id,
+        live: q.data?.live,
+      }),
+    onSuccess: async (_, s) => {
+      await q.refetch();
+      selecionar(null);
+      avisar("Serviço removido do catálogo · " + s.nome);
+    },
+    onError: () => {
+      void q.refetch();
+    },
+  });
   function abrir(s: Servico) {
     m.reset();
     avisar("");
@@ -114,13 +131,66 @@ export function Catalogo({
             </p>
             <div className="flex items-center justify-between gap-2 mt-auto border-t pt-3">
               <span className="text-xs">À vista</span>
-              <Button size="sm" variant="outline" onClick={() => abrir(s)}>
-                Editar
-              </Button>
+              <div className="flex gap-1 flex-wrap">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive"
+                  onClick={() => {
+                    remover.reset();
+                    avisar("");
+                    selecionar(s);
+                  }}
+                >
+                  Remover
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => abrir(s)}>
+                  Editar
+                </Button>
+              </div>
             </div>
           </article>
         ))}
       </div>
+      <Dialog
+        open={!!alvo}
+        onOpenChange={(v) => {
+          if (!v && !remover.isPending) selecionar(null);
+        }}
+      >
+        <DialogContent className="w-[94vw] max-w-md">
+          <DialogHeader>
+            <DialogTitle>Remover serviço?</DialogTitle>
+            <DialogDescription className="break-words">
+              “{alvo?.nome}” sairá do catálogo. Os pedidos existentes e o
+              histórico serão preservados. Para voltar a oferecer o serviço,
+              cadastre-o novamente com o mesmo nome.
+            </DialogDescription>
+          </DialogHeader>
+          {remover.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              Não foi possível confirmar a remoção. Confira o catálogo
+              atualizado.
+            </p>
+          )}
+          <div className="flex gap-2 justify-end flex-wrap">
+            <Button
+              variant="outline"
+              disabled={remover.isPending}
+              onClick={() => selecionar(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={remover.isPending || remover.isError}
+              onClick={() => alvo && remover.mutate(alvo)}
+            >
+              {remover.isPending ? "Removendo…" : "Remover serviço"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!item}
         onOpenChange={(v) => {

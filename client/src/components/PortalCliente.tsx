@@ -94,7 +94,7 @@ export function PortalCliente() {
             )}
             <section className="space-y-3">
               <h2 className="text-xl font-semibold">
-                Processos compartilhados pela consultoria (
+                Processos compartilhados pela curadoria (
                 {q.data?.processos.length ?? 0})
               </h2>
               {q.data?.processos.map((p) => (
@@ -116,7 +116,7 @@ export function PortalCliente() {
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xl font-semibold">
-                  Atualizações da consultoria
+                  Atualizações da curadoria
                 </h2>
                 <Button
                   variant="outline"
@@ -180,7 +180,7 @@ export function PortalCliente() {
               }}
             >
               <h2 className="text-xl font-semibold">
-                Solicitar vínculo à carteira da consultoria
+                Solicitar vínculo à carteira da curadoria
               </h2>
               <label className="block text-sm">
                 Número CNJ
@@ -209,7 +209,7 @@ export function PortalCliente() {
                 />
               </label>
               <label className="block text-sm">
-                Informações para a consultoria
+                Informações para a curadoria
                 <textarea
                   className="w-full mt-1 rounded border p-2 bg-background"
                   rows={3}
@@ -250,7 +250,7 @@ export function PortalCliente() {
                     {cnjRelatorio(s.numero)} · {s.estado}
                   </p>
                   {s.identificacao && <p>{s.identificacao}</p>}
-                  {s.decisao && <p>Resposta da consultoria: {s.decisao}</p>}
+                  {s.decisao && <p>Resposta da curadoria: {s.decisao}</p>}
                 </article>
               ))}
               {q.data?.solicitacoes.length === 0 && (
