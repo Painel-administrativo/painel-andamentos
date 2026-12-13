@@ -131,13 +131,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     </div>
   </main>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
-    <div className="flex min-h-screen flex-col app-backdrop">
+    <div className="flex min-h-screen min-h-dvh flex-col app-backdrop">
       {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
       <div className="flex-1">{children}</div>
       <Empresa />
     </div>
   </AuthContext.Provider>;
-  return <div className="flex min-h-screen flex-col app-backdrop"><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
+  return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop"><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
     <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)]">
     <div className="hidden lg:block space-y-8 pr-6">
       <div className="flex items-center gap-3"><BrandMark size={48} /><div>

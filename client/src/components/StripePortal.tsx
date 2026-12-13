@@ -782,16 +782,18 @@ export function StripePortal({
     <section className="space-y-5">
       {!cliente && (
         <>
-          <div className="rounded-2xl bg-gradient-to-r from-slate-900 to-cyan-900 text-white p-5 sm:p-7 flex flex-wrap gap-5 justify-between items-center">
-            <div>
-              <p className="text-xs uppercase tracking-widest text-teal-200 font-semibold">
+          <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-cyan-900 to-blue-900 text-white p-5 sm:p-8 flex flex-wrap gap-6 justify-between items-center shadow-lg">
+            <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl" />
+            <div aria-hidden className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-blue-500/20 blur-3xl" />
+            <div className="relative">
+              <p className="text-xs uppercase tracking-widest text-cyan-200 font-semibold">
                 Área do cliente
               </p>
-              <h1 className="text-2xl sm:text-3xl font-semibold mt-2">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-2">
                 Meus processos
               </h1>
               <button
-                className="mt-2 text-sm text-cyan-50 underline underline-offset-4"
+                className="mt-3 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-sm text-cyan-50 ring-1 ring-white/15 hover:bg-white/15 transition-colors"
                 onClick={() => navegar("Assinatura")}
               >
                 {r
@@ -802,14 +804,14 @@ export function StripePortal({
                 · {live ? "Stripe" : "Stripe em teste"}
               </button>
             </div>
-            <div className="flex gap-5 sm:gap-9">
+            <div className="relative grid w-full grid-cols-3 gap-2 sm:w-auto sm:gap-3">
               {[
                 ["Na carteira", processos.length],
                 ["Pausados", processos.filter((p) => p.djen_pausado).length],
                 ["Pedidos", pedidos.length],
               ].map(([nome, n]) => (
-                <div key={nome}>
-                  <strong className="block text-2xl">{n}</strong>
+                <div key={nome} className="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/10 backdrop-blur sm:min-w-[7rem]">
+                  <strong className="block text-2xl font-extrabold tabular-nums">{n}</strong>
                   <span className="text-xs text-cyan-100">{nome}</span>
                 </div>
               ))}
@@ -819,7 +821,7 @@ export function StripePortal({
             aria-label="Área do cliente"
             ref={topo}
             tabIndex={-1}
-            className="scroll-mt-3 grid grid-cols-3 sm:grid-cols-6 rounded-xl bg-card border shadow-sm p-1 outline-none"
+            className="scroll-mt-20 grid grid-cols-3 sm:grid-cols-6 gap-1 rounded-xl bg-muted p-1 outline-none"
           >
             {secoes.map(([nome, Icon]) => (
               <button
@@ -829,7 +831,7 @@ export function StripePortal({
                   F("");
                   mudar(nome);
                 }}
-                className={`flex items-center justify-center flex-col sm:flex-row gap-1 sm:gap-2 py-3 rounded-lg text-[10px] sm:text-sm font-medium ${aba === nome ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
+                className={`flex items-center justify-center flex-col sm:flex-row gap-1 sm:gap-2 py-2.5 rounded-lg text-[11px] sm:text-sm font-medium transition-all ${aba === nome ? "bg-card text-foreground shadow-sm ring-1 ring-border/60 dark:bg-secondary [&_svg]:text-primary" : "text-muted-foreground hover:text-foreground hover:bg-card/50"}`}
               >
                 <Icon aria-hidden size={17} />
                 {nome}
@@ -849,7 +851,7 @@ export function StripePortal({
           {suspenso && (
             <section
               role="alert"
-              className="rounded-xl border border-amber-300 bg-amber-50 text-amber-950 p-4 sm:p-5 flex gap-3"
+              className="rounded-xl border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100 p-4 sm:p-5 flex gap-3"
             >
               <CircleAlert className="size-5 shrink-0 mt-0.5" aria-hidden />
               <div className="space-y-2 min-w-0">
@@ -915,7 +917,7 @@ export function StripePortal({
         hidden={
           !cliente && aba !== "Assinatura" && (aba !== "Carteira" || !!ativo)
         }
-        className="rounded-xl border bg-card p-5 space-y-3"
+        className="rounded-xl border bg-card shadow-sm p-5 sm:p-6 space-y-3"
       >
         <h2 className="text-lg font-semibold">
           Plano mensal · {live ? "Cobrança recorrente" : "Teste Stripe"}
@@ -1091,8 +1093,8 @@ export function StripePortal({
                 </form>
               )}
             {ativo && monitorados.length > 0 && (
-              <div className="bg-card border rounded-xl p-4 space-y-3 text-sm">
-                <p className="font-medium">Publicações do DJEN</p>
+              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3 text-sm">
+                <p className="flex items-center gap-2 font-semibold text-foreground"><Newspaper aria-hidden className="size-4 text-primary" /> Publicações do DJEN</p>
                 <p className="text-muted-foreground">
                   Consulta diária às 3h, com novas tentativas às 4h e às 5h para
                   processos pendentes (horário de Brasília). A consulta
@@ -1147,23 +1149,24 @@ export function StripePortal({
               {lista.map((p) => (
                 <article
                   key={p.id}
-                  className="space-y-4 bg-card border rounded-xl shadow-sm p-4 sm:p-5"
+                  className="space-y-4 bg-card border rounded-xl shadow-sm p-4 sm:p-5 transition-shadow hover:shadow-md"
                 >
                   <div className="flex gap-3 items-start">
-                    <div className="rounded-lg bg-muted text-primary p-2 hidden sm:block">
+                    <div className="rounded-xl bg-accent text-primary p-2.5 hidden sm:block">
                       <BriefcaseBusiness size={21} />
                     </div>
                     <div>
                       <h3 className="font-semibold">
                         {p.apelido || "Processo"}
                       </h3>
-                      <p className="text-sm text-muted-foreground tabular-nums">
+                      <p className="text-sm text-muted-foreground font-mono tabular-nums">
                         {cnjRelatorio(p.numero)}
                       </p>
                     </div>
                     <span
-                      className={`ml-auto rounded-full text-xs px-2 py-1 ${p.djen_pausado || !ativo ? "bg-muted" : "bg-emerald-100 text-emerald-900"}`}
+                      className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium px-2.5 py-1 ${p.djen_pausado || !ativo ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"}`}
                     >
+                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
                       {p.djen_pausado
                         ? "Pausado"
                         : ativo
@@ -1311,7 +1314,7 @@ export function StripePortal({
           </div>
           <div
             hidden={aba !== "Serviços"}
-            className="bg-card p-4 sm:p-6 rounded-xl border space-y-4"
+            className="bg-card p-4 sm:p-6 rounded-xl border shadow-sm space-y-4"
           >
             <h2 id="servicos" className="font-semibold text-xl">
               Serviços avulsos
