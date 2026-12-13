@@ -11,11 +11,11 @@ export const ajustePrazoSchema=z.object({
  retificacaoReconhecida:z.boolean(),
 }).strict();
 class AjusteErro extends Error {constructor(message:string,public status:number){super(message);}}
-export async function ajustarPrazo(pool:Pool,id:number,input:z.infer<typeof ajustePrazoSchema>,autor:string){
+export async function ajustarPrazo(pool:Pool,id:number,input:z.infer<typeof ajustePrazoSchema>,autor:string,proprietario?:string){
  const v=ajustePrazoSchema.parse(input),db=await pool.connect();
  try{
   await db.query('BEGIN');
-  const p=(await db.query(`SELECT p.*,to_char(p.prazo_manual,'YYYY-MM-DD') AS prazo_manual,to_char(p.data_disponibilizacao,'YYYY-MM-DD') AS disponibilizacao,pr.numero,p.raw_json->>'siglaTribunal' AS sigla FROM public.publicacoes p JOIN public.processos pr ON pr.id=p.processo_id WHERE p.id=$1 FOR UPDATE OF p`,[id])).rows[0];
+  const p=(await db.query(`SELECT p.*,to_char(p.prazo_manual,'YYYY-MM-DD') AS prazo_manual,to_char(p.data_disponibilizacao,'YYYY-MM-DD') AS disponibilizacao,pr.numero,p.raw_json->>'siglaTribunal' AS sigla FROM public.publicacoes p JOIN public.processos pr ON pr.id=p.processo_id WHERE p.id=$1 ${proprietario?"AND pr.owner_uid=$2":""} FOR UPDATE OF p`,proprietario?[id,proprietario]:[id])).rows[0];
   if(!p)throw new AjusteErro('Publicação não encontrada.',404);
   if(p.prazo_manual_versao!==v.versao)throw new AjusteErro('O prazo foi ajustado em outra revisão. Atualize a publicação antes de salvar.',409);
   if((p.prazo_manual??null)===v.data)throw new AjusteErro('Informe uma data diferente da atual.',400);

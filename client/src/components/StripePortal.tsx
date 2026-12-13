@@ -1,3 +1,4 @@
+import { PublicacoesCliente } from "./PublicacoesCliente";
 import {
   CircleCheck,
   CircleAlert,
@@ -337,6 +338,7 @@ import {
 } from "lucide-react";
 const secoes = [
   ["Carteira", BriefcaseBusiness],
+  ["Publicações", Newspaper],
   ["Serviços", Layers],
   ["Pedidos", ClipboardList],
   ["Curadoria", MessagesSquare],
@@ -371,6 +373,7 @@ export function StripePortal({
     instrucoes: string;
     id: string;
   } | null>(null);
+  const [foco, F] = useState("");
   const [instrucoes, I] = useState("");
   const [numero, N] = useState(""),
     [apelido, A] = useState(""),
@@ -523,6 +526,21 @@ export function StripePortal({
       cnjRelatorio(p.numero).includes(busca),
   );
   const escolhido = processos.find((p) => String(p.id) === selecionado);
+  const curadoria =
+    servicos.find(
+      (s) => s.nome.trim().toLowerCase() === "curadoria por processo",
+    ) ?? servicos.find((s) => /^curadoria\b/i.test(s.nome));
+  const publicacoes = {
+    abrirCarteira: () => navegar("Carteira"),
+    ativo,
+    curadoria: !!curadoria?.valor,
+    solicitar: (id: string, ref: string, curar: boolean) => {
+      S(id);
+      I(ref + "\n");
+      F(curar && curadoria ? curadoria.id : "");
+      navegar("Serviços");
+    },
+  };
   return (
     <section className="space-y-5">
       {!cliente && (
@@ -564,13 +582,16 @@ export function StripePortal({
             aria-label="Área do cliente"
             ref={topo}
             tabIndex={-1}
-            className="scroll-mt-3 grid grid-cols-5 rounded-xl bg-card border shadow-sm p-1 outline-none"
+            className="scroll-mt-3 grid grid-cols-3 sm:grid-cols-6 rounded-xl bg-card border shadow-sm p-1 outline-none"
           >
             {secoes.map(([nome, Icon]) => (
               <button
                 key={nome}
                 aria-current={aba === nome ? "page" : undefined}
-                onClick={() => mudar(nome)}
+                onClick={() => {
+                  F("");
+                  mudar(nome);
+                }}
                 className={`flex items-center justify-center flex-col sm:flex-row gap-1 sm:gap-2 py-3 rounded-lg text-[10px] sm:text-sm font-medium ${aba === nome ? "bg-primary text-primary-foreground" : "hover:bg-muted text-muted-foreground"}`}
               >
                 <Icon aria-hidden size={17} />
@@ -734,6 +755,7 @@ export function StripePortal({
       )}
       {!cliente && (
         <>
+          {aba === "Publicações" && <PublicacoesCliente {...publicacoes} />}
           <div hidden={aba !== "Carteira"} className="space-y-4">
             <div className="flex gap-3 flex-wrap justify-between items-center">
               <h2 className="font-semibold text-xl">Carteira</h2>
@@ -995,6 +1017,7 @@ export function StripePortal({
                           size="sm"
                           onClick={() => {
                             I("");
+                            F("");
                             S(String(p.id));
                             navegar("Serviços");
                           }}
@@ -1010,7 +1033,12 @@ export function StripePortal({
                         {andamento}
                       </p>
                     )}
-                  {aberto === String(p.id) && <Diario id={String(p.id)} />}
+                  {aberto === String(p.id) && (
+                    <PublicacoesCliente
+                      {...publicacoes}
+                      processo={String(p.id)}
+                    />
+                  )}
                 </article>
               ))}
             </div>
@@ -1039,6 +1067,7 @@ export function StripePortal({
               value={selecionado}
               onChange={(e) => {
                 I("");
+                F("");
                 S(e.target.value);
               }}
             >
@@ -1064,53 +1093,63 @@ export function StripePortal({
                 Ver pagamentos pendentes
               </Button>
             )}
-            {servicos.map((s) => (
-              <div
-                key={s.id}
-                className="flex items-center gap-2 justify-between flex-wrap border-t pt-4"
-              >
-                <span>
-                  {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
-                  {s.observacao && (
-                    <small className="block whitespace-pre-wrap break-words text-muted-foreground mt-1">
-                      {s.observacao}
-                    </small>
-                  )}
-                </span>
-                <Button
-                  variant="outline"
-                  disabled={
-                    !ativo ||
-                    !escolhido ||
-                    !s.valor ||
-                    m.isPending ||
-                    pedidos.some(
-                      (o) =>
-                        o.numero === escolhido?.numero &&
-                        o.nome === s.nome &&
-                        (o.estado === "pago" ||
-                          (o.estado === "pendente" && o.vinculado !== false)),
-                    )
-                  }
-                  onClick={(event) => {
-                    if (!escolhido || !s.valor) return;
-                    origem.current = event.currentTarget;
-                    revisar({
-                      live,
-                      processo: escolhido,
-                      servico: s.id,
-                      observacao: s.observacao,
-                      nome: s.nome,
-                      valor: s.valor,
-                      instrucoes,
-                      id: crypto.randomUUID(),
-                    });
-                  }}
-                >
-                  Solicitar e pagar
+            {foco && (
+              <div className="flex gap-2 flex-wrap items-center justify-between text-sm">
+                <span>Curadoria da publicação selecionada</span>
+                <Button variant="outline" size="sm" onClick={() => F("")}>
+                  Ver todos os serviços
                 </Button>
               </div>
-            ))}
+            )}
+            {servicos
+              .filter((s) => !foco || s.id === foco)
+              .map((s) => (
+                <div
+                  key={s.id}
+                  className="flex items-center gap-2 justify-between flex-wrap border-t pt-4"
+                >
+                  <span>
+                    {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
+                    {s.observacao && (
+                      <small className="block whitespace-pre-wrap break-words text-muted-foreground mt-1">
+                        {s.observacao}
+                      </small>
+                    )}
+                  </span>
+                  <Button
+                    variant="outline"
+                    disabled={
+                      !ativo ||
+                      !escolhido ||
+                      !s.valor ||
+                      m.isPending ||
+                      pedidos.some(
+                        (o) =>
+                          o.numero === escolhido?.numero &&
+                          o.nome === s.nome &&
+                          (o.estado === "pago" ||
+                            (o.estado === "pendente" && o.vinculado !== false)),
+                      )
+                    }
+                    onClick={(event) => {
+                      if (!escolhido || !s.valor) return;
+                      origem.current = event.currentTarget;
+                      revisar({
+                        live,
+                        processo: escolhido,
+                        servico: s.id,
+                        observacao: s.observacao,
+                        nome: s.nome,
+                        valor: s.valor,
+                        instrucoes,
+                        id: crypto.randomUUID(),
+                      });
+                    }}
+                  >
+                    Solicitar e pagar
+                  </Button>
+                </div>
+              ))}
             <AlertDialog
               open={!!revisao}
               onOpenChange={(open) => {
