@@ -6,7 +6,7 @@ import { z } from "zod";
 import { loginInput, signupInput } from "../shared/auth-schema";
 
 export type HostedConfig = {
-  url?: string; key?: string; secret?: string; origin?: string;
+  url?: string; key?: string; secret?: string; origin?: string; providerOrigin?:string;
   adminEmail: string; adminId?: string; automationKey?: string;
 };
 export interface SessionRepository {
@@ -77,6 +77,7 @@ export function createProductionAuth(
   });
   app.use(express.json({ limit: "5mb" }));
   const origin = config.origin?.replace(/\/$/, "");
+  const providerOrigin = config.providerOrigin || origin;
   const configured = Boolean(config.url && config.key && config.adminEmail && config.adminId && origin &&
     /^https:\/\//.test(origin!) && /^[a-f0-9]{64}$/i.test(config.secret || ""));
   const codec = configured ? cookieCodec(config.secret!) : null;
@@ -210,7 +211,7 @@ export function createProductionAuth(
       }
       const {data,error}=await client().auth.auth.signUp({
         email:input.data.email.toLowerCase(),password:input.data.password,
-        options:{emailRedirectTo:origin+"/api/auth/confirmar-email"}
+        options:{emailRedirectTo:providerOrigin+"/api/auth/confirmar-email"}
       });
       if(error?.status===429){res.status(429).json({error:"Limite de envios atingido. Tente novamente mais tarde."});return;}
       if(error?.code==="weak_password"){res.status(400).json({error:"Escolha uma senha mais forte."});return;}
@@ -253,7 +254,7 @@ export function createProductionAuth(
       const { auth, values } = client();
       const { data, error } = await auth.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo: `${origin}/api/auth/callback`, skipBrowserRedirect: true,
+        options: { redirectTo: `${providerOrigin}/api/auth/callback`, skipBrowserRedirect: true,
           queryParams: { prompt: "select_account" } },
       });
       if (error || !data.url || values.size === 0) throw new Error("OAuth unavailable");

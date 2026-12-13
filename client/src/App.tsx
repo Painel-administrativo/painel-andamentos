@@ -43,7 +43,7 @@ function AppRouter() {
 }
 
 function App() {
-  const native = ["painel-andamentos-backend.vercel.app", "localhost", "127.0.0.1"].includes(location.hostname);
+  const native = ["prazzo.app.br", "localhost", "127.0.0.1"].includes(location.hostname);
   if (!native) return <ThemeProvider><LegacyEntry /></ThemeProvider>;
   return (
     <QueryClientProvider client={queryClient}>

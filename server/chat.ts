@@ -1,3 +1,4 @@
+import {origemPainel} from "./origem";
 import type { Express } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -139,7 +140,7 @@ export function registrarChat(app: Express, db: Pool) {
       if (
         req.method !== "POST" ||
         !process.env.AUTH_ORIGIN ||
-        req.get("origin") !== process.env.AUTH_ORIGIN.replace(/\/$/, "")
+        req.get("origin") !== origemPainel()
       )
         return res.sendStatus(403);
       if (req.body?.lido !== undefined) {

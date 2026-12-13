@@ -1,3 +1,4 @@
+import {origemPainel} from "./origem";
 import { anexarPedido, documentoPedido, entregar } from "./entrega";
 import { atualizarCliente, type GravarDjen } from "./djen-cliente";
 import {
@@ -22,12 +23,13 @@ export function config() {
     STRIPE_PUBLIC_KEY: publishable,
     STRIPE_SECRET_KEY: key,
     STRIPE_WEBHOOK_SECRET: secret,
-    STRIPE_ORIGIN: origin,
+    STRIPE_ORIGIN: stripeOrigin,
   } = process.env;
+  const origin = stripeOrigin && origemPainel(stripeOrigin);
   if (
     (live &&
       (process.env.VERCEL_ENV !== "production" ||
-        origin !== process.env.AUTH_ORIGIN?.replace(/\/$/, ""))) ||
+        origin !== origemPainel())) ||
     !publishable?.startsWith(`pk_${mode}_`) ||
     (!key?.startsWith(`sk_${mode}_`) && !key?.startsWith(`rk_${mode}_`)) ||
     !secret?.startsWith("whsec_") ||
@@ -252,7 +254,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
         admin &&
         req.method === "POST" &&
         ["catalogo", "remover-servico"].includes(req.body?.acao) &&
-        req.get("origin") === process.env.AUTH_ORIGIN?.replace(/\/$/, "")
+        req.get("origin") === origemPainel()
       ) {
         if (req.body.acao === "remover-servico") {
           const id = z.string().uuid().parse(req.body.id);
