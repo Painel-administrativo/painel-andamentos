@@ -30,3 +30,9 @@ Login, administração de acessos, assinatura de callbacks e automação autenti
 Antes de publicar, habilite o provedor de e-mail, a criação de contas e a confirmação obrigatória no Supabase Auth. Confira o SMTP para destinatários externos e permita o retorno HTTPS de AUTH_ORIGIN seguido de /api/auth/confirmar-email, além do retorno do Google. O modelo de confirmação deve usar o link de confirmação do Supabase. Teste com uma caixa postal externa antes de abrir o serviço ao público.
 
 A senha precisa ter entre 10 e 256 caracteres. O usuário confirma o endereço no link recebido e entra com a senha. O retorno do link por si só não cria sessão. O primeiro login validado cria a carteira sem iniciar cobrança. Cadastros existentes e bloqueios são preservados. A rota de cadastro administrativo permanece desativada.
+
+## Importação da carteira própria
+
+Em Carteira, selecione Importar em lote e confira a prévia. Use a primeira aba de XLSX ou XLS ou um CSV com as colunas CNJ e Apelido. Formate a coluna CNJ como texto antes de preencher. Para TXT e DOCX, prefira um CNJ por linha. O formato de texto também aceita CNJ seguido de ponto e vírgula e apelido. Documentos digitalizados sem texto não são reconhecidos. Até 5 MB, 5.000 linhas e 100 colunas por arquivo.
+
+A prévia identifica duplicatas, números inválidos e tribunais não atendidos. Só números e apelidos confirmados são enviados. Uma carteira comporta até 500 processos próprios, inclusive pausados. Vínculos da consultoria ficam fora da contagem. Se faltarem vagas, ajuste a seleção. O servidor rejeita o lote inteiro em caso de excesso e preserva os apelidos já cadastrados. O limite não se aplica ao administrador.

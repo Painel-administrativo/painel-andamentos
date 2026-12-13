@@ -69,7 +69,7 @@ export function params(
           unit_amount: 4999,
           recurring: { interval: "month" },
           product_data: {
-            name: "PRAZZO • Plano mensal • Processos ilimitados",
+            name: "PRAZZO • Plano mensal • Até 500 processos",
           },
         },
       },
@@ -304,7 +304,7 @@ export function registrarStripe(app: Express, db: Pool) {
       }
       if (
         !admin &&
-        ["cadastrar", "editar", "pausar", "comprar"].includes(acao)
+        ["cadastrar", "importar", "editar", "pausar", "comprar"].includes(acao)
       ) {
         const ativo = (
           await db.query(
@@ -328,6 +328,8 @@ export function registrarStripe(app: Express, db: Pool) {
           return res.json({ ...pedido, publica: c.publishable });
         }
         const r = await gerenciar(db, a.uid, req.body);
+        if (acao === "importar")
+          return res.json({ ok: true, inseridos: r.rows.length });
         if (!r.rowCount)
           return res
             .status(409)
@@ -410,6 +412,22 @@ export function registrarStripe(app: Express, db: Pool) {
       }
       res.sendStatus(400);
     } catch (e) {
+      if (e instanceof Error && e.message === "limite")
+        return res
+          .status(409)
+          .json({
+            error:
+              "Limite de 500 processos por advogado, incluindo pausados. Nenhum processo foi incluído. Revise a seleção.",
+          });
+      if (e instanceof Error && e.message === "usuario")
+        return res.sendStatus(403);
+      if (e instanceof z.ZodError && req.body?.acao === "importar")
+        return res
+          .status(400)
+          .json({
+            error:
+              "Envie de 1 a 500 processos com números CNJ válidos e apelidos de até 200 caracteres.",
+          });
       if (
         e instanceof z.ZodError ||
         (e instanceof Error && e.message === "cnj")

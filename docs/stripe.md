@@ -1,6 +1,6 @@
 # Plano mensal e pedidos de serviço na Stripe
 
-A assinatura de R$ 49,99 por mês cobre a carteira inteira do usuário. O primeiro cadastro tem 30 dias gratuitos. A recontratação é imediata. A cobrança de um serviço avulso depende de confirmação do cliente para aquele pedido, mesmo durante o período de teste. O emissor pode pedir autenticação adicional. O ambiente padrão é de teste.
+A assinatura de R$ 49,99 por mês cobre até 500 processos próprios por advogado, incluindo os pausados. O primeiro cadastro tem 30 dias gratuitos. A recontratação é imediata. A cobrança de um serviço avulso depende de confirmação do cliente para aquele pedido, mesmo durante o período de teste. O emissor pode pedir autenticação adicional. O ambiente padrão é de teste.
 
 ## Configuração
 

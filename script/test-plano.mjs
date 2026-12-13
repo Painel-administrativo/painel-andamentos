@@ -9,6 +9,7 @@ const {
   painel,
 } = await import(process.cwd() + "/server/servicos.ts");
 const db = new PGlite();
+db.connect = async () => ({ query: db.query.bind(db), release() {} });
 await db.exec(`create role anon;create role authenticated;create role painel_cliente;create role painel_usuario;
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id uuid default gen_random_uuid(),ativo boolean default true,papel text default 'usuario');
 insert into painel_usuarios default values; insert into painel_usuarios default values;
@@ -195,4 +196,62 @@ assert.equal(
 );
 await registrarPagamento(db, paid, true);
 assert.equal((await painel(db, a.id, false, true)).pedidos[0].estado, "pago");
+const { lerLinhas } = await import(process.cwd() + "/client/src/lib/lote.ts");
+const cnj = (i) => {
+  const ordem = String(i).padStart(7, "0");
+  const parte = "20248190061";
+  const dv = String(98 - Number(BigInt(ordem + parte + "00") % 97n)).padStart(
+    2,
+    "0",
+  );
+  return ordem + dv + parte;
+};
+const itens = Array.from({ length: 500 }, (_, i) => ({
+  numero: cnj(i + 1),
+  apelido: "Caso " + i,
+}));
+assert.equal(
+  lerLinhas(
+    [
+      ["Apelido", "CNJ"],
+      ["Ana", cnj(1)],
+    ],
+    true,
+  )[0].apelido,
+  "Ana",
+);
+assert.equal(
+  lerLinhas([["Proc. " + cnj(1) + " e " + cnj(2)]], false).length,
+  2,
+);
+assert.equal(
+  lerLinhas([["0801985-40.2024.8.19.0061"]], false)[0].numero,
+  "08019854020248190061",
+);
+const importar = (itens) =>
+  gerenciar(db, a.user_id, { acao: "importar", itens });
+await assert.rejects(importar([...itens, itens[0]]));
+await assert.rejects(importar([itens[0], { numero: "123" }]), /cnj/);
+assert.equal(
+  (await importar([itens[0], itens[0], { numero: "08019854020248190061" }]))
+    .rows.length,
+  1,
+);
+assert.equal((await importar(itens.slice(1, 497))).rows.length, 496);
+await gerenciar(db, a.user_id, { acao: "pausar", processo: id, pausa: true });
+await assert.rejects(importar(itens.slice(497)), /limite/);
+assert.equal((await painel(db, a.id, false)).processos.length, 498);
+assert.equal((await importar(itens.slice(497, 499))).rows.length, 2);
+await assert.rejects(
+  gerenciar(db, a.user_id, { acao: "cadastrar", numero: cnj(500) }),
+  /limite/,
+);
+assert.equal((await importar(itens.slice(0, 10))).rows.length, 0);
+assert.equal((await painel(db, a.id, false)).processos.length, 500);
+assert.equal(
+  (await gerenciar(db, b.user_id, { acao: "importar", itens: [itens[0]] })).rows
+    .length,
+  1,
+);
+console.log("PASS: 500, pausados, duplicatas, isolamento e rejeição integral");
 await db.close();
