@@ -1,3 +1,4 @@
+import {Campos,vazio,Perfil,Felicitacoes} from "./Perfil";
 import {Chat} from "./Chat";
 import { Catalogo, useCatalogo } from "./Catalogo";
 import {
@@ -16,6 +17,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 type Usuario = {
+  aniversario?:string;
   id: string;
   nome: string;
   email: string;
@@ -28,6 +30,7 @@ type Usuario = {
   solicitacoes: number;
 };
 export function Usuarios() {
+  const [dados,mudar]=useState(vazio);
   const [email, setEmail] = useState(""),
     [nome, setNome] = useState(""),
     [portal, setPortal] = useState<Usuario | null>(null),
@@ -40,8 +43,9 @@ export function Usuarios() {
     queryClient.invalidateQueries({ queryKey: ["/api/admin/usuarios"] });
   const criar = useMutation({
     mutationFn: async () =>
-      (await apiRequest("POST", "/api/admin/usuarios", { email, nome })).json(),
+      (await apiRequest("POST", "/api/admin/usuarios", { email, nome,...dados })).json(),
     onSuccess: () => {
+      mudar(vazio);
       setEmail("");
       setNome("");
       atualizar();
@@ -96,7 +100,7 @@ export function Usuarios() {
           </h2>
         </div>
         <div className="flex flex-wrap gap-6">
-          <Chat clientes={clientes}/>
+          <Felicitacoes clientes={clientes}/><Chat clientes={clientes}/>
           {tabs.slice(2).map(([nome, Icon, n]) => (
             <button
               key={nome}
@@ -187,7 +191,7 @@ export function Usuarios() {
               Pré-cadastro opcional · O cliente também pode se cadastrar sozinho
             </h3>
             <label className="block text-sm">
-              Nome
+              Nome completo
               <Input
                 required
                 minLength={2}
@@ -206,6 +210,7 @@ export function Usuarios() {
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
+            <Campos dados={dados} mudar={mudar}/>
             <Button
               disabled={
                 criar.isPending || nome.trim().length < 2 || !email.trim()
@@ -261,6 +266,7 @@ export function Usuarios() {
                     : "Acesso bloqueado"}
               </p>
               <p className="text-sm break-all">{u.email}</p>
+              {aba==="Clientes"&&u.papel==="usuario"&&<Perfil cliente={u.id}/>}
               <p className="text-xs text-muted-foreground">
                 {u.processos} processos próprios ·{" "}
                 {u.acessou ? "Conta vinculada" : "Aguardando primeiro login"}

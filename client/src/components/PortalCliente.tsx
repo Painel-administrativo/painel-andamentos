@@ -1,3 +1,4 @@
+import {Perfil} from "./Perfil";
 import {Chat} from "./Chat";
 import { StripePortal } from "./StripePortal";
 import { useState } from "react";
@@ -35,6 +36,7 @@ type Dados = {
   maisSolicitacoes: boolean;
 };
 export function PortalCliente() {
+  const [nome,nomear]=useState("");
   const { user } = useAuth();
   const [pagina, setPagina] = useState(1),
     [pedidos, setPedidos] = useState(1),
@@ -76,7 +78,7 @@ export function PortalCliente() {
         <div className="mx-auto max-w-6xl flex items-center gap-3 px-4 sm:px-8 py-4">
           <div className="text-primary font-bold tracking-widest">PRAZZO</div>
           <div className="ml-auto min-w-0 text-right text-sm">
-            <p className="font-medium truncate">{user?.nome}</p>
+            <p className="font-medium truncate">{nome||user?.nome}</p>
             <p className="text-xs text-muted-foreground truncate">
               {user?.email}
             </p>
@@ -86,6 +88,7 @@ export function PortalCliente() {
         </div>
       </header>
       <div className="mx-auto max-w-6xl p-3 sm:p-8">
+        <div className="mb-3"><Perfil aoSalvar={nomear}/></div>
         <StripePortal>
           <div className="space-y-5 [&>section]:bg-card [&>section]:rounded-xl [&>section]:border [&>section]:p-4 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:py-2">
             {q.isLoading && <p>Carregando sua área…</p>}

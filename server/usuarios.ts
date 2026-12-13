@@ -1,3 +1,4 @@
+import {dadosPerfil} from "./perfil";
 import type {Express} from 'express';
 import type {Pool} from 'pg';
 import type {AccessRepository} from './auth';
@@ -36,17 +37,19 @@ export function accessRepository(db:Pool):AccessRepository{return{
 export function registrarUsuarios(app:Express,db:Pool){
  app.use('/api/admin',(_req,res,next)=>{if(currentActor()?.role!=='admin'){res.status(403).json({error:'Área exclusiva da administração.'});return;}next();});
  app.get('/api/admin/usuarios',async(_req,res)=>{try{
-  const r=await db.query(`SELECT u.id,u.email,u.nome,u.papel,u.ativo,u.user_id IS NOT NULL AS acessou,u.versao,u.criado_em,
+  const r=await db.query(`SELECT u.id,u.email,u.nome,(SELECT to_char(nascimento,'DD/MM') FROM public.painel_perfis WHERE cliente_id=u.id) aniversario,u.papel,u.ativo,u.user_id IS NOT NULL AS acessou,u.versao,u.criado_em,
    (SELECT count(*)::int FROM public.processos p WHERE p.owner_uid=u.user_id) AS processos,(SELECT count(*)::int FROM public.painel_portal_solicitacoes s WHERE s.cliente_id=u.id AND s.estado='pendente') AS solicitacoes,
    (SELECT count(*)::int FROM public.painel_contatos c WHERE c.owner_uid=u.user_id) AS contatos FROM public.painel_usuarios u ORDER BY u.papel,u.nome,u.id`);
   res.json(r.rows);
  }catch{res.status(503).json({error:'Não foi possível carregar os usuários.'});}});
  app.post('/api/admin/usuarios',async(req,res)=>{
-  const v=z.object({email:z.string().trim().email().max(254).transform(s=>s.toLowerCase()),nome:z.string().trim().min(2).max(120)}).strict().safeParse(req.body);
-  if(!v.success){res.status(400).json({error:'Informe nome e e-mail válidos.'});return;}
+  const v=dadosPerfil.extend({email:z.string().trim().email().max(254).transform(s=>s.toLowerCase()),nome:z.string().trim().min(2).max(120)}).strict().safeParse(req.body);
+  if(!v.success){res.status(400).json({error:v.error.issues[0].message});return;}
   const client=await db.connect();try{
    await client.query('BEGIN');
    const r=await client.query("INSERT INTO public.painel_usuarios(email,nome,papel,ativo) VALUES($1,$2,'usuario',true) RETURNING id",[v.data.email,v.data.nome]);
+   const {nascimento,cpf,oab}=v.data;
+   if(nascimento||cpf||oab)await client.query("INSERT INTO public.painel_perfis(cliente_id,nascimento,cpf,oab) VALUES($1,$2,$3,$4)",[r.rows[0].id,nascimento||null,cpf||null,oab||null]);
    await client.query("INSERT INTO public.painel_usuario_auditoria(ator,email,acao) VALUES($1,$2,'autorizar')",[currentActor()!.uid,v.data.email]);
    await client.query('COMMIT');res.status(201).json(r.rows[0]);
   }catch(e:any){await client.query('ROLLBACK');res.status(e?.code==='23505'?409:503).json({error:e?.code==='23505'?'Este e-mail já está cadastrado. Use a lista para liberar ou bloquear.':'Não foi possível autorizar o usuário.'});}finally{client.release();}
