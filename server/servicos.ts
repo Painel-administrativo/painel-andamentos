@@ -65,6 +65,7 @@ export async function consultarPagamento(
   }
   if (pi.status === "requires_payment_method" && pi.last_payment_error) {
     return {
+      repetir: podeRepetir(pi),
       resultado:
         pi.last_payment_error.code === "card_declined" ? "recusado" : "falhou",
     };
@@ -199,6 +200,92 @@ export async function gerenciar(db: Pool, uid: string, body: any) {
     ],
   );
 }
+async function cartaoAssinatura(
+  stripe: Stripe,
+  assinatura: string,
+  live: boolean,
+) {
+  const sub = await stripe.subscriptions.retrieve(assinatura);
+  let metodo = sub.default_payment_method;
+  if (!metodo && typeof sub.customer === "string") {
+    const customer = await stripe.customers.retrieve(sub.customer);
+    if (!customer.deleted)
+      metodo = customer.invoice_settings.default_payment_method;
+  }
+  if (
+    sub.livemode !== live ||
+    !["active", "trialing"].includes(sub.status) ||
+    typeof metodo !== "string" ||
+    typeof sub.customer !== "string"
+  )
+    throw Error("cartao");
+  return { metodo, customer: sub.customer };
+}
+
+function podeRepetir(pi: Stripe.PaymentIntent) {
+  const erro = pi.last_payment_error;
+  return (
+    !!erro &&
+    !["do_not_try_again", "confirm_card_data", "try_again_later"].includes(
+      erro.advice_code ?? "",
+    ) &&
+    ![
+      "lost_card",
+      "stolen_card",
+      "fraudulent",
+      "pickup_card",
+      "restricted_card",
+      "revocation_of_authorization",
+      "revocation_of_all_authorizations",
+      "highest_risk_level",
+    ].includes(erro.decline_code ?? "")
+  );
+}
+
+export async function retomarPagamento(
+  db: Pool,
+  stripe: Stripe,
+  cliente: string,
+  assinatura: string,
+  body: unknown,
+  live: boolean,
+) {
+  const { id, valor, outro } = z
+    .object({
+      id: z.string().uuid(),
+      valor: z.number().int().positive(),
+      outro: z.boolean(),
+    })
+    .parse(body);
+  const pedido = (
+    await db.query(
+      `SELECT o.pagamento FROM ${billingSchema(live)}.painel_pedidos o JOIN public.painel_usuarios u ON u.id=o.cliente_id JOIN public.processos p ON p.id=o.processo_id AND p.owner_uid=u.user_id
+ WHERE o.cliente_id=$1 AND o.id=$2 AND o.valor=$3 AND o.estado='pendente' AND u.ativo`,
+      [cliente, id, valor],
+    )
+  ).rows[0];
+  if (!pedido?.pagamento) throw Error("pedido");
+  const { customer, metodo } = await cartaoAssinatura(stripe, assinatura, live);
+  const pi = await stripe.paymentIntents.retrieve(pedido.pagamento);
+  if (
+    pi.id !== pedido.pagamento ||
+    pi.customer !== customer ||
+    pi.metadata.pedido !== id ||
+    pi.amount !== valor ||
+    pi.currency !== "brl" ||
+    pi.livemode !== live ||
+    pi.status !== "requires_payment_method" ||
+    !pi.last_payment_error ||
+    !pi.client_secret ||
+    (!outro && !podeRepetir(pi))
+  )
+    throw Error("pagamento");
+  return {
+    secret: pi.client_secret,
+    metodo: outro ? undefined : metodo,
+    pedido: id,
+  };
+}
 export async function prepararPedido(
   db: Pool,
   stripe: Stripe,
@@ -221,20 +308,7 @@ export async function prepararPedido(
     .parse(body);
   const anexo =
     body.documento === undefined ? null : validarAnexo(b.id, body.documento);
-  const sub = await stripe.subscriptions.retrieve(assinatura);
-  let metodo = sub.default_payment_method;
-  if (!metodo && typeof sub.customer === "string") {
-    const customer = await stripe.customers.retrieve(sub.customer);
-    if (!customer.deleted)
-      metodo = customer.invoice_settings.default_payment_method;
-  }
-  if (
-    sub.livemode !== live ||
-    !["active", "trialing"].includes(sub.status) ||
-    typeof metodo !== "string" ||
-    typeof sub.customer !== "string"
-  )
-    throw Error("cartao");
+  const { customer, metodo } = await cartaoAssinatura(stripe, assinatura, live);
   const order = (
     await db.query(
       `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes,observacao,anexo_nome,anexo)
@@ -278,10 +352,11 @@ export async function prepararPedido(
         {
           amount: order.valor,
           currency: "brl",
-          customer: sub.customer,
+          customer,
           payment_method: metodo,
           payment_method_types: ["card"],
           metadata: { pedido: order.id },
+          statement_descriptor_suffix: "PRAZZO",
           description: "PRAZZO • Serviço avulso",
         },
         { idempotencyKey: order.id },
@@ -291,7 +366,7 @@ export async function prepararPedido(
     pi.currency !== "brl" ||
     pi.amount !== order.valor ||
     pi.metadata.pedido !== order.id ||
-    pi.customer !== sub.customer
+    pi.customer !== customer
   )
     throw Error("pagamento");
   await db.query(

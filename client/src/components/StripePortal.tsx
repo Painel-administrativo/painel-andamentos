@@ -19,7 +19,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "./ui/alert-dialog";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Button } from "./ui/button";
@@ -137,7 +137,202 @@ function AvisoPagamento({
     </div>
   );
 }
+function RetomarPagamento({
+  pedido,
+  url,
+  live,
+  repetir,
+  automatico,
+  atualizar,
+}: {
+  pedido: Pedido;
+  url: string;
+  live: boolean;
+  repetir: boolean;
+  automatico: boolean;
+  atualizar: () => Promise<unknown>;
+}) {
+  const [aberto, abrir] = useState(automatico);
+  const [outro, trocar] = useState(!repetir);
+  const [pronto, habilitar] = useState(false);
+  const [aviso, avisar] = useState("");
+  const [ocupado, ocupar] = useState(false);
+  const campo = useRef<HTMLDivElement>(null);
+  const cartao = useRef<import("@stripe/stripe-js").StripeCardElement | null>(
+    null,
+  );
+  const trava = useRef(false);
+  const preparar = async (alternativo: boolean) => {
+    const r = await post(url, {
+      acao: "retomar-pagamento",
+      live,
+      id: pedido.id,
+      valor: pedido.valor,
+      outro: alternativo,
+    });
+    const stripe = await (
+      await import("@stripe/stripe-js")
+    ).loadStripe(r.publica);
+    if (!stripe) throw Error("stripe");
+    return { stripe, r };
+  };
+  const sessao = useRef<Awaited<ReturnType<typeof preparar>> | null>(null);
+  const alternativo = outro || !repetir;
+  useEffect(() => {
+    if (!aberto || !alternativo) return;
+    let ativo = true;
+    habilitar(false);
+    void preparar(true)
+      .then((s) => {
+        if (!ativo || !campo.current) return;
+        sessao.current = s;
+        const el = s.stripe
+          .elements({ locale: "pt-BR" })
+          .create("card", { hidePostalCode: false, disableLink: true });
+        cartao.current = el;
+        el.on("change", (e) => {
+          habilitar(e.complete);
+          avisar(e.error?.message ?? "");
+        });
+        el.on("loaderror", () =>
+          avisar(
+            "Não foi possível carregar o campo seguro. Feche e consulte o pagamento.",
+          ),
+        );
+        el.mount(campo.current);
+      })
+      .catch(() => {
+        if (ativo)
+          avisar(
+            "Não foi possível abrir o formulário seguro. Feche e consulte o pagamento.",
+          );
+      });
+    return () => {
+      ativo = false;
+      cartao.current?.destroy();
+      cartao.current = null;
+      sessao.current = null;
+    };
+  }, [aberto, alternativo, pedido.id, pedido.valor, live, url]);
+  async function pagar() {
+    if (trava.current) return;
+    trava.current = true;
+    ocupar(true);
+    avisar("");
+    try {
+      const s = alternativo ? sessao.current : await preparar(false);
+      if (!s || (alternativo && !cartao.current)) throw Error("cartao");
+      const resposta = await s.stripe.confirmCardPayment(s.r.secret, {
+        payment_method: alternativo ? { card: cartao.current! } : s.r.metodo,
+      });
+      if (resposta.error?.type === "validation_error") {
+        avisar("Confira os dados do cartão.");
+        return;
+      }
+      abrir(false);
+    } catch {
+      abrir(false);
+    } finally {
+      await atualizar();
+      trava.current = false;
+      ocupar(false);
+    }
+  }
+  return (
+    <AlertDialog
+      open={aberto}
+      onOpenChange={(v) => {
+        if (!ocupado) {
+          abrir(v);
+          avisar("");
+          trocar(!repetir);
+        }
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button size="sm" disabled={ocupado}>
+          {repetir ? "Tentar novamente" : "Usar outro cartão"}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent className="max-w-[min(94vw,30rem)] rounded-2xl max-h-[90dvh] overflow-auto gap-5">
+        <div className="flex items-center gap-3">
+          <span className="rounded-full bg-amber-100 p-2.5 text-amber-800">
+            <CircleAlert />
+          </span>
+          <div>
+            <p className="text-xs tracking-widest text-muted-foreground mb-1">
+              PRAZZO · {live ? "SERVIÇOS" : "SIMULAÇÃO"}
+            </p>
+            <AlertDialogTitle>Pagamento não autorizado</AlertDialogTitle>
+          </div>
+        </div>
+        <AlertDialogDescription>
+          Esta tentativa não foi concluída.{" "}
+          {repetir
+            ? "Confira no aplicativo do banco se há uma compra para liberar. Se precisar, fale com o banco antes de tentar novamente."
+            : "Use outro cartão ou consulte o banco emissor."}
+        </AlertDialogDescription>
+        <div className="rounded-xl bg-muted p-4 text-sm">
+          <div className="flex justify-between gap-2 font-semibold">
+            <span className="break-words min-w-0">{pedido.nome}</span>
+            <span className="whitespace-nowrap">{reais(pedido.valor)}</span>
+          </div>
+          <p className="mt-1">{cnjRelatorio(pedido.numero)}</p>
+        </div>
+        {alternativo && (
+          <div className="space-y-2 text-sm">
+            <p className="font-medium">Outro cartão para esta compra</p>
+            <div className="bg-white rounded-lg border px-2 py-4" ref={campo} />
+            <p className="text-muted-foreground">
+              O cartão da assinatura continua o mesmo.
+            </p>
+          </div>
+        )}
+        {aviso && (
+          <p role="alert" className="text-sm text-destructive">
+            {aviso}
+          </p>
+        )}
+        <div className="grid gap-2">
+          <Button
+            disabled={ocupado || (alternativo && !pronto)}
+            onClick={pagar}
+          >
+            <CreditCard className="w-4 mr-2" />
+            {ocupado
+              ? "Confirmando…"
+              : (live
+                  ? alternativo
+                    ? "Pagar "
+                    : "Tentar novamente · "
+                  : "Simular pagamento · ") + reais(pedido.valor)}
+          </Button>
+          {repetir && (
+            <Button
+              variant="outline"
+              disabled={ocupado}
+              onClick={() => {
+                trocar(!outro);
+                avisar("");
+                habilitar(false);
+              }}
+            >
+              {alternativo
+                ? "Voltar ao cartão cadastrado"
+                : "Usar outro cartão"}
+            </Button>
+          )}
+          <AlertDialogCancel disabled={ocupado} className="border-0 mt-0">
+            Fechar
+          </AlertDialogCancel>
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function SituacaoPedido({
+  automatico,
   pedido,
   url,
   live,
@@ -145,6 +340,7 @@ function SituacaoPedido({
   cancelar,
   ocupado,
 }: {
+  automatico: boolean;
   pedido: Pedido;
   url: string;
   live: boolean;
@@ -159,7 +355,7 @@ function SituacaoPedido({
     retry: false,
     gcTime: 0,
     queryFn: async () => {
-      const { resultado } = await post(url, {
+      const { resultado, repetir } = await post(url, {
         acao: "consultar-pagamento",
         id: pedido.id,
         live,
@@ -168,13 +364,13 @@ function SituacaoPedido({
         void queryClient.invalidateQueries({ queryKey: [url] });
         void queryClient.invalidateQueries({ queryKey: ["catalogo"] });
       }
-      return resultado as string;
+      return { resultado: resultado as string, repetir: repetir === true };
     },
   });
   const estado = pendente
     ? consulta.isError
       ? "erro"
-      : consulta.data || "aguardando"
+      : consulta.data?.resultado || "aguardando"
     : pedido.estado;
   return (
     <div className="space-y-2">
@@ -183,11 +379,15 @@ function SituacaoPedido({
       ) : (
         <AvisoPagamento resultado={estado} live={live} />
       )}
-      {!cliente && ["recusado", "falhou"].includes(estado) && (
-        <p className="text-sm text-muted-foreground">
-          Para solicitar o serviço novamente, cancele primeiro esta tentativa.
-          Isso não cancela sua assinatura.
-        </p>
+      {!cliente && pendente && ["recusado", "falhou"].includes(estado) && (
+        <RetomarPagamento
+          pedido={pedido}
+          url={url}
+          live={live}
+          repetir={!!consulta.data?.repetir}
+          automatico={automatico}
+          atualizar={() => consulta.refetch()}
+        />
       )}
       {pendente && !["pago", "cancelado", "entregue"].includes(estado) && (
         <div className="flex flex-wrap gap-2">
@@ -1399,6 +1599,9 @@ export function StripePortal({
               </p>
               {(aba === "Pedidos" || cliente) && (
                 <SituacaoPedido
+                  automatico={
+                    m.data?.pedido === o.id && m.data.resultado === "recusado"
+                  }
                   pedido={o}
                   live={live}
                   url={url}
