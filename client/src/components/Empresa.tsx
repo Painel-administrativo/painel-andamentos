@@ -5,7 +5,7 @@ export function Empresa() {
   return (
     <footer
       aria-label="Empresa responsável"
-      className="mt-auto border-t border-border/70 bg-background/60 px-4 py-5 text-center text-xs text-muted-foreground"
+      className="mt-auto border-t border-border/70 bg-background/60 px-6 pt-5 pb-[max(2rem,calc(env(safe-area-inset-bottom)+1.25rem))] text-center text-xs sm:text-sm text-muted-foreground"
     >
       <p className="leading-relaxed text-balance">
         <strong className="font-semibold text-foreground">PRAZZO</strong> é um produto da{" "}

@@ -7,6 +7,9 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useAuth, LogoutButton } from "./AuthGate";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { BrandMark } from "./Logo";
+import { useTheme } from "@/lib/theme";
+import { Moon, Sun } from "lucide-react";
 import { cnjRelatorio } from "@shared/relatorios";
 import { numeroPortal } from "@shared/portal";
 type Dados = {
@@ -38,6 +41,14 @@ type Dados = {
 export function PortalCliente() {
   const [nome,nomear]=useState("");
   const { user } = useAuth();
+  const { theme, toggle } = useTheme();
+  const exibido = nome || user?.nome || "";
+  const iniciais = exibido
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join("");
   const [pagina, setPagina] = useState(1),
     [pedidos, setPedidos] = useState(1),
     [numero, setNumero] = useState(""),
@@ -74,23 +85,53 @@ export function PortalCliente() {
   });
   return (
     <main className="pb-12 [overflow-wrap:anywhere]">
-      <header className="border-b bg-card">
-        <div className="mx-auto max-w-6xl flex items-center gap-3 px-4 sm:px-8 py-4">
-          <div className="text-primary font-bold tracking-widest">PRAZZO</div>
-          <div className="ml-auto min-w-0 text-right text-sm">
-            <p className="font-medium truncate">{nome||user?.nome}</p>
-            <p className="text-xs text-muted-foreground truncate">
-              {user?.email}
-            </p>
+      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65">
+        <div className="mx-auto max-w-6xl flex items-center gap-2 sm:gap-3 px-4 sm:px-8 py-3">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <BrandMark size={34} />
+            <div className="leading-tight">
+              <p className="font-extrabold tracking-tight">PRAZZO</p>
+              <p className="hidden sm:block text-xs text-muted-foreground">Área do cliente</p>
+            </div>
           </div>
-          <Chat/>
-          <LogoutButton />
+          <div className="ml-auto flex items-center gap-2">
+            <div className="hidden md:flex items-center gap-2.5 min-w-0 pr-1">
+              <span
+                aria-hidden
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-sm font-bold text-primary"
+              >
+                {iniciais || "?"}
+              </span>
+              <div className="min-w-0 text-sm leading-tight">
+                <p className="font-semibold truncate max-w-[14rem]">{exibido}</p>
+                <p className="text-xs text-muted-foreground truncate max-w-[14rem]">
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+            <Chat/>
+            <LogoutButton />
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={toggle}
+              aria-label="Alternar tema"
+              className="rounded-full"
+            >
+              {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </Button>
+          </div>
         </div>
       </header>
-      <div className="mx-auto max-w-6xl p-3 sm:p-8">
-        <div className="mb-3"><Perfil aoSalvar={nomear}/></div>
+      <div className="mx-auto max-w-6xl px-3 py-5 sm:p-8">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-muted-foreground md:hidden truncate">
+            <span className="font-semibold text-foreground">{exibido}</span>
+          </p>
+          <div className="ml-auto"><Perfil aoSalvar={nomear}/></div>
+        </div>
         <StripePortal>
-          <div className="space-y-5 [&>section]:bg-card [&>section]:rounded-xl [&>section]:border [&>section]:p-4 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:py-2">
+          <div className="space-y-5 [&>section]:bg-card [&>section]:rounded-xl [&>section]:border [&>section]:shadow-sm [&>section]:p-4 sm:[&>section]:p-5 [&_button]:whitespace-normal [&_button]:h-auto [&_button]:py-2">
             {q.isLoading && <p>Carregando sua área…</p>}
             {q.isError && (
               <p role="alert" className="text-destructive">
@@ -103,7 +144,7 @@ export function PortalCliente() {
                 {q.data?.processos.length ?? 0})
               </h2>
               {q.data?.processos.map((p) => (
-                <article key={p.id} className="rounded border p-4">
+                <article key={p.id} className="rounded-lg border bg-background/50 p-4">
                   <p className="font-medium">
                     {p.apelido || "Processo acompanhado"}
                   </p>
@@ -133,7 +174,7 @@ export function PortalCliente() {
                 </Button>
               </div>
               {q.data?.atualizacoes.map((a) => (
-                <article key={a.id} className="rounded border p-4 space-y-2">
+                <article key={a.id} className="rounded-lg border bg-background/50 p-4 space-y-2">
                   <h3 className="font-semibold">{a.titulo}</h3>
                   <p className="text-xs text-muted-foreground">
                     {cnjRelatorio(
@@ -178,7 +219,7 @@ export function PortalCliente() {
               </div>
             </section>
             <form
-              className="rounded-xl bg-card border p-4 space-y-3"
+              className="rounded-xl bg-card border shadow-sm p-4 sm:p-5 space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
                 solicitar.mutate();
@@ -216,7 +257,7 @@ export function PortalCliente() {
               <label className="block text-sm">
                 Informações para a curadoria
                 <textarea
-                  className="w-full mt-1 rounded border p-2 bg-background"
+                  className="w-full mt-1 rounded-md border border-input p-2 bg-background shadow-xs focus-visible:outline-none focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/15"
                   rows={3}
                   disabled={solicitar.isPending}
                   value={observacao}
@@ -248,7 +289,7 @@ export function PortalCliente() {
               </h2>
               {q.data?.solicitacoes.map((s) => (
                 <article
-                  className="rounded border p-4 text-sm space-y-1"
+                  className="rounded-lg border bg-background/50 p-4 text-sm space-y-1"
                   key={s.id}
                 >
                   <p className="font-medium">
