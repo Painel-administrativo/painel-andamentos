@@ -4,6 +4,7 @@ import {
   gerenciar,
   prepararPedido,
   registrarPagamento,
+  consultarPagamento,
 } from "./servicos";
 import { z } from "zod";
 import Stripe from "stripe";
@@ -149,11 +150,9 @@ export function registrarStripe(app: Express, db: Pool) {
       req.method === "POST" &&
       (req.body?.live ?? false) !== (c?.live === true)
     )
-      return res
-        .status(409)
-        .json({
-          error: "O ambiente mudou. Recarregue a página antes de continuar.",
-        });
+      return res.status(409).json({
+        error: "O ambiente mudou. Recarregue a página antes de continuar.",
+      });
     const admin = a.role === "admin";
     try {
       if (
@@ -262,6 +261,17 @@ export function registrarStripe(app: Express, db: Pool) {
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
+      if (acao === "consultar-pagamento") {
+        const resultado = await consultarPagamento(
+          db,
+          c.stripe,
+          u.id,
+          id,
+          c.live,
+        );
+        if (!resultado) return res.sendStatus(404);
+        return res.json(resultado);
+      }
       if (!admin && acao === "cancelar-pedido") {
         const o = (
           await db.query(

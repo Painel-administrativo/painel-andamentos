@@ -1,4 +1,11 @@
-import { CreditCard, ShieldCheck, FileText } from "lucide-react";
+import {
+  CircleCheck,
+  CircleAlert,
+  Clock,
+  CreditCard,
+  ShieldCheck,
+  FileText,
+} from "lucide-react";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -17,6 +24,7 @@ import { numeroPortal } from "@shared/portal";
 
 type Servico = { id: string; nome: string; valor: number | null };
 type Pedido = {
+  vinculado?: boolean;
   id: string;
   numero: string;
   nome: string;
@@ -66,6 +74,123 @@ const get = async (url: string) => (await apiRequest("GET", url)).json();
 const post = async (url: string, body: unknown) =>
   (await apiRequest("POST", url, body)).json();
 
+const avisos: Record<string, string> = {
+  pago: "Pagamento autorizado e confirmado. O pedido foi recebido.",
+  entregue: "Pagamento confirmado. Serviço entregue.",
+  recusado:
+    "Pagamento não autorizado. O cartão foi recusado. Consulte o banco emissor antes de tentar novamente.",
+  falhou:
+    "Pagamento não concluído. Confira os dados do cartão ou consulte o banco.",
+  processando: "Pagamento em processamento. Não repita a cobrança.",
+  aguardando:
+    "Pagamento ainda não confirmado. Consulte o status antes de tentar novamente.",
+  autenticacao:
+    "O banco ainda precisa confirmar a operação. Conclua a autenticação se ela estiver aberta.",
+  cancelado: "Tentativa de pagamento cancelada.",
+  erro: "Não foi possível consultar a Stripe. Confira o status antes de fazer outra tentativa.",
+};
+function AvisoPagamento({
+  resultado,
+  live,
+}: {
+  resultado: string;
+  live: boolean;
+}) {
+  const sucesso = ["pago", "entregue"].includes(resultado);
+  const falha = ["recusado", "falhou", "erro"].includes(resultado);
+  const Icon = sucesso ? CircleCheck : falha ? CircleAlert : Clock;
+  return (
+    <div
+      role={falha ? "alert" : "status"}
+      className={`flex items-start gap-2 rounded-lg p-3 text-sm font-medium ${sucesso ? "bg-emerald-50 text-emerald-900" : falha ? "bg-red-50 text-red-900" : "bg-amber-50 text-amber-950"}`}
+    >
+      <Icon aria-hidden className="size-5 shrink-0" />
+      <span>
+        {!live && "Simulação · "}
+        {avisos[resultado] || avisos.aguardando}
+      </span>
+    </div>
+  );
+}
+function SituacaoPedido({
+  pedido,
+  url,
+  live,
+  cliente,
+  cancelar,
+  ocupado,
+}: {
+  pedido: Pedido;
+  url: string;
+  live: boolean;
+  cliente?: string;
+  cancelar: () => void;
+  ocupado: boolean;
+}) {
+  const pendente = pedido.estado === "pendente";
+  const consulta = useQuery({
+    queryKey: ["status-pagamento", url, live, pedido.id],
+    enabled: pendente,
+    retry: false,
+    gcTime: 0,
+    queryFn: async () => {
+      const { resultado } = await post(url, {
+        acao: "consultar-pagamento",
+        id: pedido.id,
+        live,
+      });
+      if (["pago", "entregue", "cancelado"].includes(resultado)) {
+        void queryClient.invalidateQueries({ queryKey: [url] });
+        void queryClient.invalidateQueries({ queryKey: ["catalogo"] });
+      }
+      return resultado as string;
+    },
+  });
+  const estado = pendente
+    ? consulta.isError
+      ? "erro"
+      : consulta.data || "aguardando"
+    : pedido.estado;
+  return (
+    <div className="space-y-2">
+      {pendente && consulta.isLoading ? (
+        <p role="status">Consultando pagamento…</p>
+      ) : (
+        <AvisoPagamento resultado={estado} live={live} />
+      )}
+      {!cliente && ["recusado", "falhou"].includes(estado) && (
+        <p className="text-sm text-muted-foreground">
+          Para solicitar o serviço novamente, cancele primeiro esta tentativa.
+          Isso não cancela sua assinatura.
+        </p>
+      )}
+      {pendente && !["pago", "cancelado", "entregue"].includes(estado) && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={ocupado || consulta.isFetching}
+            onClick={() => void consulta.refetch()}
+          >
+            Consultar pagamento
+          </Button>
+          {!cliente && pedido.vinculado !== false && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={
+                ocupado || consulta.isFetching || estado === "processando"
+              }
+              onClick={cancelar}
+            >
+              Cancelar tentativa pendente
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 export function Catalogo<T extends { id: string; nome: string }>({
   usuarios,
   abrir,
@@ -324,22 +449,37 @@ export function StripePortal({
     mutationFn: async (body: Record<string, unknown>) => {
       const r = await post(url, { live, ...body });
       if (r.url) window.location.assign(r.url);
-      if (r.secret) {
-        const stripe = await (
-          await import("@stripe/stripe-js")
-        ).loadStripe(r.publica);
-        if (!stripe)
-          throw Error("Não foi possível abrir a confirmação da Stripe.");
-        const result = await stripe.confirmCardPayment(r.secret, {
-          payment_method: r.metodo,
-        });
-        if (result.error)
-          throw Error(result.error.message || "Pagamento não confirmado.");
+      if (body.acao === "comprar") {
+        let resultado = "aguardando";
+        if (r.secret) {
+          try {
+            const stripe = await (
+              await import("@stripe/stripe-js")
+            ).loadStripe(r.publica);
+            if (stripe) {
+              const tentativa = await stripe.confirmCardPayment(r.secret, {
+                payment_method: r.metodo,
+              });
+              if (tentativa.error?.code === "card_declined")
+                resultado = "recusado";
+              else if (tentativa.paymentIntent?.status === "processing")
+                resultado = "processando";
+            }
+          } catch {
+            /* A confirmação pode ter chegado à Stripe mesmo sem resposta local. */
+          }
+        }
+        return { pedido: r.pedido, resultado };
       }
       return r;
     },
     onSuccess: (_, b) => {
-      if (b.acao === "comprar") navegar("Pedidos");
+      if (b.acao === "comprar") {
+        navegar("Pedidos");
+        void queryClient.invalidateQueries({
+          queryKey: ["status-pagamento", url],
+        });
+      }
       if (b.acao === "cadastrar") {
         cadastrar(false);
         N("");
@@ -511,6 +651,9 @@ export function StripePortal({
           </p>
         ))}
       </div>
+      {m.isPending && m.variables?.acao === "comprar" && (
+        <p role="status">Confirmando o pagamento. Não repita a solicitação.</p>
+      )}
       {m.isError && (
         <p role="alert" className="text-destructive">
           {m.error.message}
@@ -732,6 +875,13 @@ export function StripePortal({
               value={instrucoes}
               onChange={(e) => I(e.target.value)}
             />
+            {pedidos.some(
+              (o) => o.estado === "pendente" && o.numero === escolhido?.numero,
+            ) && (
+              <Button variant="outline" onClick={() => navegar("Pedidos")}>
+                Ver pagamentos pendentes
+              </Button>
+            )}
             {servicos.map((s) => (
               <div
                 key={s.id}
@@ -751,7 +901,8 @@ export function StripePortal({
                       (o) =>
                         o.numero === escolhido?.numero &&
                         o.nome === s.nome &&
-                        o.estado === "pago",
+                        (o.estado === "pago" ||
+                          (o.estado === "pendente" && o.vinculado !== false)),
                     )
                   }
                   onClick={(event) => {
@@ -906,84 +1057,88 @@ export function StripePortal({
         </>
       )}
       <div hidden={!cliente && aba !== "Pedidos"} className="space-y-4">
-        {m.variables?.acao === "comprar" && (
-          <p role="status">
-            {m.isError
-              ? m.error.message
-              : m.isPending
-                ? "Processando…"
-                : "Confira o status do pedido antes de tentar novamente."}
-          </p>
-        )}
+        {m.variables?.acao === "comprar" &&
+          m.data?.pedido &&
+          !pedidos.some((o) => o.id === m.data.pedido) && (
+            <AvisoPagamento resultado={m.data.resultado} live={live} />
+          )}
         <h2 className="font-semibold text-lg">Pedidos de serviços</h2>
-        {!pedidos.length && <p className="text-sm">Nenhum pedido.</p>}
-        {pedidos.map((o) => (
-          <article
-            className="rounded-xl border bg-card p-5 space-y-2"
-            key={o.id}
-          >
-            <p>
-              {o.nome} · {reais(o.valor)} · {nomes[o.estado]}
-            </p>
-            <p className="text-sm">
-              {data(new Date(o.criado))} · {cnjRelatorio(o.numero)} ·{" "}
-              {o.apelido}
-            </p>
-            {!cliente && o.estado === "pendente" && (
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={m.isPending}
-                onClick={() => {
-                  if (
-                    confirm(
-                      "Cancelar a tentativa de pagamento ainda não concluída?",
-                    )
-                  )
-                    m.mutate({ acao: "cancelar-pedido", id: o.id });
-                }}
-              >
-                Cancelar tentativa pendente
-              </Button>
-            )}
-            {o.instrucoes && (
-              <p className="whitespace-pre-wrap break-words">
-                Instruções · {o.instrucoes}
+        {!pedidos.length && !m.data?.pedido && (
+          <p className="text-sm">Nenhum pedido.</p>
+        )}
+        {[...pedidos]
+          .sort(
+            (a, b) =>
+              Number(b.id === m.data?.pedido) - Number(a.id === m.data?.pedido),
+          )
+          .map((o) => (
+            <article
+              className="rounded-xl border bg-card p-5 space-y-2"
+              key={o.id}
+            >
+              <p>
+                {o.nome} · {reais(o.valor)}{" "}
+                {o.estado === "pago" && "· Aguardando entrega"}
               </p>
-            )}
-            {cliente && o.estado === "pago" && (
-              <details>
-                <summary>Consultar publicações deste pedido</summary>
-                <Diario id={o.id} cliente={cliente} />
-              </details>
-            )}
-            {o.resposta && (
-              <p className="whitespace-pre-wrap break-words">{o.resposta}</p>
-            )}
-            {cliente && o.estado === "pago" && (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const resposta = new FormData(e.currentTarget).get(
-                    "resposta",
-                  );
-                  if (confirm("Publicar a entrega para este cliente?"))
-                    m.mutate({ acao: "entregar", id: o.id, resposta });
-                }}
-              >
-                <textarea
-                  className="border rounded w-full p-2 bg-background"
-                  placeholder="Texto da entrega ao cliente"
-                  name="resposta"
-                  rows={5}
-                  maxLength={50000}
-                  required
+              <p className="text-sm">
+                {data(new Date(o.criado))} · {cnjRelatorio(o.numero)} ·{" "}
+                {o.apelido}
+              </p>
+              {(aba === "Pedidos" || cliente) && (
+                <SituacaoPedido
+                  pedido={o}
+                  live={live}
+                  url={url}
+                  cliente={cliente}
+                  ocupado={m.isPending}
+                  cancelar={() => {
+                    if (
+                      confirm(
+                        "Cancelar esta tentativa? Depois, você poderá fazer uma nova solicitação.",
+                      )
+                    )
+                      m.mutate({ acao: "cancelar-pedido", id: o.id });
+                  }}
                 />
-                <Button disabled={m.isPending}>Entregar ao cliente</Button>
-              </form>
-            )}
-          </article>
-        ))}
+              )}
+              {o.instrucoes && (
+                <p className="whitespace-pre-wrap break-words">
+                  Instruções · {o.instrucoes}
+                </p>
+              )}
+              {cliente && o.estado === "pago" && (
+                <details>
+                  <summary>Consultar publicações deste pedido</summary>
+                  <Diario id={o.id} cliente={cliente} />
+                </details>
+              )}
+              {o.resposta && (
+                <p className="whitespace-pre-wrap break-words">{o.resposta}</p>
+              )}
+              {cliente && o.estado === "pago" && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const resposta = new FormData(e.currentTarget).get(
+                      "resposta",
+                    );
+                    if (confirm("Publicar a entrega para este cliente?"))
+                      m.mutate({ acao: "entregar", id: o.id, resposta });
+                  }}
+                >
+                  <textarea
+                    className="border rounded w-full p-2 bg-background"
+                    placeholder="Texto da entrega ao cliente"
+                    name="resposta"
+                    rows={5}
+                    maxLength={50000}
+                    required
+                  />
+                  <Button disabled={m.isPending}>Entregar ao cliente</Button>
+                </form>
+              )}
+            </article>
+          ))}
       </div>
     </section>
   );

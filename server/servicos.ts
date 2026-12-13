@@ -25,6 +25,54 @@ export async function registrarPagamento(
       [pi.metadata.pedido, pi.id, pi.amount, status],
     );
 }
+// Consulta somente o pagamento já vinculado ao pedido. Nunca cria nem confirma cobranças.
+export async function consultarPagamento(
+  db: Pool,
+  stripe: Stripe,
+  cliente: string,
+  id: string,
+  live: boolean,
+) {
+  const schema = billingSchema(live);
+  const pedido = (
+    await db.query(
+      `SELECT estado,pagamento,valor FROM ${schema}.painel_pedidos WHERE cliente_id=$1 AND id=$2`,
+      [cliente, z.string().uuid().parse(id)],
+    )
+  ).rows[0];
+  if (!pedido) return;
+  if (pedido.estado !== "pendente") return { resultado: pedido.estado };
+  if (!pedido.pagamento) return { resultado: "aguardando" };
+  const pi = await stripe.paymentIntents.retrieve(pedido.pagamento);
+  if (
+    pi.id !== pedido.pagamento ||
+    pi.livemode !== live ||
+    pi.currency !== "brl" ||
+    pi.amount !== pedido.valor ||
+    pi.metadata.pedido !== id
+  )
+    throw Error("pagamento");
+  if (pi.status === "succeeded" || pi.status === "canceled") {
+    if (pi.status === "succeeded" && pi.amount_received !== pedido.valor)
+      throw Error("pagamento");
+    await registrarPagamento(db, pi, live);
+    return { resultado: pi.status === "succeeded" ? "pago" : "cancelado" };
+  }
+  if (pi.status === "requires_payment_method" && pi.last_payment_error) {
+    return {
+      resultado:
+        pi.last_payment_error.code === "card_declined" ? "recusado" : "falhou",
+    };
+  }
+  return {
+    resultado:
+      pi.status === "processing"
+        ? "processando"
+        : pi.status === "requires_action"
+          ? "autenticacao"
+          : "aguardando",
+  };
+}
 export async function painel(
   db: Pool,
   u: string,
@@ -37,7 +85,7 @@ export async function painel(
   ).rows;
   const pedidos = (
     await db.query(
-      `SELECT o.id,o.estado,o.criado,o.valor,o.resposta,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
+      `SELECT o.id,o.estado,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
  FROM ${schema}.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN ${schema}.painel_servicos s ON s.id=o.servico
  WHERE o.cliente_id=$1 ORDER BY o.criado DESC`,
       [u],
@@ -172,7 +220,7 @@ export async function prepararPedido(
   );
   await registrarPagamento(db, pi, live);
   if (pi.status === "succeeded" || pi.status === "processing")
-    return { aguarde: true };
+    return { aguarde: true, pedido: order.id };
   if (!pi.client_secret || pi.status === "canceled") throw Error("pagamento");
-  return { secret: pi.client_secret, metodo };
+  return { secret: pi.client_secret, metodo, pedido: order.id };
 }
