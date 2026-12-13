@@ -73,7 +73,7 @@ export async function atualizarCliente(
     [id],
   );
   if (!reserva.rows.length) return { estado: "aguarde" };
-  const { inicio, fim } = janelaDjen(3);
+  const { inicio, fim } = janelaDjen(6);
   let novas: number;
   try {
     const numero = p.numero.replace(/\D/g, "");

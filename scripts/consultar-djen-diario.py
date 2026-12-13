@@ -47,7 +47,7 @@ rodada = str(uuid.uuid4())
 cursor = 0
 offset = processos = novidades = erros = 0
 for lote in range(2000):
-    data = consultar(f'/api/publicacoes/atualizar?diaria=1&admin={admin}&limite=5&offset={offset}&apos={cursor}&dias=3&rodada={rodada}', 'POST')
+    data = consultar(f'/api/publicacoes/atualizar?diaria=1&admin={admin}&limite=5&offset={offset}&apos={cursor}&dias={3 if admin else 6}&rodada={rodada}', 'POST')
     for key in ('processados', 'novasPublicacoes', 'erros', 'proximoOffset'):
         if type(data.get(key)) is not int or data[key] < 0:
             sys.exit('Resumo inválido; consulta inconclusiva.')

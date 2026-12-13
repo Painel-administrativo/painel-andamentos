@@ -37,7 +37,7 @@ jobs:
         run: node --import tsx script/test-relatorios.ts && node --import tsx script/test-relatorios-coleta.ts && node --import tsx script/test-relatorios-base.ts
 
       - name: Testes do ajuste manual de prazo
-        run: node --import tsx script/test-prazo-manual.ts
+        run: node --import tsx script/test-prazo-manual.ts && node --import tsx script/test-publicacoes-cliente.mjs
 
       - name: Testes de reconsulta DJEN
         run: node --import tsx script/test-djen-reconsulta.ts
