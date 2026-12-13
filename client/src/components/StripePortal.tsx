@@ -1,3 +1,5 @@
+import { AnexoCliente, ComplementarPedido, erroAnexo } from "./AnexoCliente";
+import { ler } from "./EntregaPedido";
 import { EntregaPedido, DocumentoEntregue } from "./EntregaPedido";
 import { PublicacoesCliente } from "./PublicacoesCliente";
 import {
@@ -33,6 +35,8 @@ type Servico = {
   valor: number | null;
 };
 type Pedido = {
+  anexo_nome?: string;
+  anexo_bytes?: number;
   arquivo_nome?: string;
   arquivo_bytes?: number;
   entregue?: string;
@@ -372,6 +376,7 @@ export function StripePortal({
   const [revisao, revisar] = useState<{
     live: boolean;
     processo: Processo;
+    arquivo: File | null;
     servico: string;
     observacao: string;
     nome: string;
@@ -380,6 +385,7 @@ export function StripePortal({
     id: string;
   } | null>(null);
   const [foco, F] = useState("");
+  const [anexo, anexar] = useState<File | null>(null);
   const [instrucoes, I] = useState("");
   const [numero, N] = useState(""),
     [apelido, A] = useState(""),
@@ -477,7 +483,12 @@ export function StripePortal({
   });
   const m = useMutation({
     mutationFn: async (body: Record<string, unknown>) => {
-      const r = await post(url, { live, ...body });
+      const { arquivo, ...dados } = body;
+      const documento =
+        arquivo instanceof File
+          ? { nome: arquivo.name, base64: await ler(arquivo) }
+          : undefined;
+      const r = await post(url, { live, ...dados, documento });
       if (r.url) window.location.assign(r.url);
       if (body.acao === "comprar") {
         let resultado = "aguardando";
@@ -505,6 +516,7 @@ export function StripePortal({
     },
     onSuccess: (_, b) => {
       if (b.acao === "comprar") {
+        if (b.arquivo === anexo) anexar(null);
         navegar("Pedidos");
         void queryClient.invalidateQueries({
           queryKey: ["status-pagamento", url],
@@ -560,6 +572,7 @@ export function StripePortal({
     curadoria: !!curadoria?.valor,
     solicitar: (id: string, ref: string, curar: boolean) => {
       S(id);
+      anexar(null);
       I(ref + "\n");
       F(curar && curadoria ? curadoria.id : "");
       navegar("Serviços");
@@ -1068,6 +1081,7 @@ export function StripePortal({
                         <Button
                           size="sm"
                           onClick={() => {
+                            anexar(null);
                             I("");
                             F("");
                             S(String(p.id));
@@ -1118,6 +1132,7 @@ export function StripePortal({
               className="border rounded-lg p-2 w-full min-w-0 bg-background"
               value={selecionado}
               onChange={(e) => {
+                anexar(null);
                 I("");
                 F("");
                 S(e.target.value);
@@ -1138,6 +1153,9 @@ export function StripePortal({
               value={instrucoes}
               onChange={(e) => I(e.target.value)}
             />
+            {ativo && escolhido && (
+              <AnexoCliente arquivo={anexo} selecionar={anexar} />
+            )}
             {pedidos.some(
               (o) => o.estado === "pendente" && o.numero === escolhido?.numero,
             ) && (
@@ -1173,6 +1191,7 @@ export function StripePortal({
                     disabled={
                       !ativo ||
                       !escolhido ||
+                      !!erroAnexo(anexo) ||
                       !s.valor ||
                       m.isPending ||
                       pedidos.some(
@@ -1189,6 +1208,7 @@ export function StripePortal({
                       revisar({
                         live,
                         processo: escolhido,
+                        arquivo: anexo,
                         servico: s.id,
                         observacao: s.observacao,
                         nome: s.nome,
@@ -1256,6 +1276,12 @@ export function StripePortal({
                           </p>
                         </div>
                       </div>
+                      {revisao.arquivo && (
+                        <p className="text-sm break-words">
+                          <strong>Documento para o atendimento</strong> ·{" "}
+                          {revisao.arquivo.name}
+                        </p>
+                      )}
                       {revisao.observacao && (
                         <p className="text-sm whitespace-pre-wrap break-words">
                           {revisao.observacao}
@@ -1398,6 +1424,22 @@ export function StripePortal({
                   <summary>Consultar publicações deste pedido</summary>
                   <Diario id={o.id} cliente={cliente} />
                 </details>
+              )}
+              {o.anexo_nome ? (
+                <DocumentoEntregue
+                  pedido={{
+                    ...o,
+                    arquivo_nome: o.anexo_nome,
+                    arquivo_bytes: o.anexo_bytes,
+                  }}
+                  recebido
+                  url={url}
+                />
+              ) : (
+                !cliente &&
+                o.estado === "pago" && (
+                  <ComplementarPedido id={o.id} url={url} live={live} />
+                )
               )}
               {o.resposta && (
                 <p className="whitespace-pre-wrap break-words">{o.resposta}</p>

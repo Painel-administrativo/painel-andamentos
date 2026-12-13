@@ -24,7 +24,7 @@ function tamanho(n: number) {
     ? Math.ceil(n / 1024) + " KB"
     : (n / 1048576).toFixed(1).replace(".", ",") + " MB";
 }
-function ler(f: File) {
+export function ler(f: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
@@ -194,10 +194,12 @@ export function EntregaPedido({
   );
 }
 export function DocumentoEntregue({
+  recebido = false,
   pedido,
   url,
 }: {
   pedido: Pedido;
+  recebido?: boolean;
   url: string;
 }) {
   const m = useMutation({
@@ -206,7 +208,8 @@ export function DocumentoEntregue({
         url +
         (url.includes("?") ? "&" : "?") +
         "documento=" +
-        encodeURIComponent(pedido.id);
+        encodeURIComponent(pedido.id) +
+        (recebido ? "&origem=cliente" : "");
       const res = await apiRequest("GET", link);
       if (!res.headers.get("Content-Disposition")?.startsWith("attachment"))
         throw Error();
@@ -226,15 +229,22 @@ export function DocumentoEntregue({
       <div className="min-w-0 flex-auto">
         <p className="font-semibold break-words">{pedido.arquivo_nome}</p>
         <p className="text-sm text-muted-foreground">
-          {tamanho(pedido.arquivo_bytes!)} · Entregue em{" "}
-          {new Date(pedido.entregue!).toLocaleDateString("pt-BR", {
-            timeZone: "America/Sao_Paulo",
-          })}
+          {tamanho(pedido.arquivo_bytes!)} ·{" "}
+          {recebido
+            ? "Documento enviado pelo cliente"
+            : "Entregue em " +
+              new Date(pedido.entregue!).toLocaleDateString("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+              })}
         </p>
       </div>
       <Button disabled={m.isPending} onClick={() => m.mutate()}>
         <Download className="size-4 mr-2" />
-        {m.isPending ? "Baixando…" : "Baixar documento"}
+        {m.isPending
+          ? "Baixando…"
+          : recebido
+            ? "Baixar anexo"
+            : "Baixar documento"}
       </Button>
       {m.isError && (
         <p role="alert">

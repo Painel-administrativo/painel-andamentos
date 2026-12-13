@@ -1,3 +1,4 @@
+import { validarAnexo } from "./documento";
 import type { Pool } from "pg";
 import type Stripe from "stripe";
 import { z } from "zod";
@@ -25,7 +26,7 @@ export async function registrarPagamento(
         : null;
   if (status)
     await db.query(
-      `UPDATE ${schema}.painel_pedidos SET estado=$4 WHERE id::text=$1 AND pagamento=$2 AND valor=$3 AND estado='pendente'`,
+      `UPDATE ${schema}.painel_pedidos SET estado=$4,anexo=CASE WHEN $4='cancelado' THEN NULL ELSE anexo END,anexo_nome=CASE WHEN $4='cancelado' THEN NULL ELSE anexo_nome END WHERE id::text=$1 AND pagamento=$2 AND valor=$3 AND estado='pendente'`,
       [pi.metadata.pedido, pi.id, pi.amount, status],
     );
 }
@@ -85,11 +86,15 @@ export async function painel(
 ) {
   const schema = billingSchema(live);
   const servicos = (
-    await db.query(`SELECT * FROM ${schema}.painel_servicos WHERE removido_em IS NULL ORDER BY nome`)
+    await db.query(
+      `SELECT * FROM ${schema}.painel_servicos WHERE removido_em IS NULL ORDER BY nome`,
+    )
   ).rows;
   const pedidos = (
     await db.query(
-      `SELECT o.id,o.estado,o.entregue,o.arquivo_nome,octet_length(o.arquivo) AS arquivo_bytes,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.observacao,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
+      `SELECT o.id,o.estado,o.entregue,
+ CASE WHEN o.estado IN ('pago','entregue') THEN o.anexo_nome END AS anexo_nome,
+ CASE WHEN o.estado IN ('pago','entregue') THEN octet_length(o.anexo) END AS anexo_bytes,o.arquivo_nome,octet_length(o.arquivo) AS arquivo_bytes,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.observacao,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
  FROM ${schema}.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN ${schema}.painel_servicos s ON s.id=o.servico
  WHERE o.cliente_id=$1 ORDER BY o.criado DESC`,
       [u],
@@ -113,7 +118,13 @@ export async function painel(
           [u],
         )
       ).rows;
-  return { servicos, pedidos, plano:plano?.encerrada?undefined:plano, falhaFinal:plano?.estado==="cancelada_por_falha", processos };
+  return {
+    servicos,
+    pedidos,
+    plano: plano?.encerrada ? undefined : plano,
+    falhaFinal: plano?.estado === "cancelada_por_falha",
+    processos,
+  };
 }
 export async function gerenciar(db: Pool, uid: string, body: any) {
   if (body.acao === "editar")
@@ -208,6 +219,8 @@ export async function prepararPedido(
       valor: z.number().int().positive(),
     })
     .parse(body);
+  const anexo =
+    body.documento === undefined ? null : validarAnexo(b.id, body.documento);
   const sub = await stripe.subscriptions.retrieve(assinatura);
   let metodo = sub.default_payment_method;
   if (!metodo && typeof sub.customer === "string") {
@@ -224,12 +237,15 @@ export async function prepararPedido(
     throw Error("cartao");
   const order = (
     await db.query(
-      `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes,observacao)
- SELECT $1,u.id,p.id,s.id,s.valor,$6,s.observacao FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
+      `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes,observacao,anexo_nome,anexo)
+ SELECT $1,u.id,p.id,s.id,s.valor,$6,s.observacao,$8,$9 FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
  JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5 AND s.removido_em IS NULL AND s.observacao=$7
  WHERE u.id=$2 AND u.ativo AND p.id=$3
  ON CONFLICT(cliente_id,processo_id,servico) WHERE entregue IS NULL AND estado<>'cancelado'
- DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
+ DO UPDATE SET cliente_id=excluded.cliente_id
+ WHERE painel_pedidos.anexo_nome IS NOT DISTINCT FROM excluded.anexo_nome
+ AND painel_pedidos.anexo IS NOT DISTINCT FROM excluded.anexo
+ RETURNING id,observacao,instrucoes,valor,estado,pagamento,criado`,
       [
         b.id,
         cliente,
@@ -238,6 +254,8 @@ export async function prepararPedido(
         b.valor,
         b.instrucoes,
         b.observacao,
+        anexo?.nome ?? null,
+        anexo?.arquivo ?? null,
       ],
     )
   ).rows[0];

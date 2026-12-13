@@ -1,4 +1,4 @@
-import { documentoPedido, entregar } from "./entrega";
+import { anexarPedido, documentoPedido, entregar } from "./entrega";
 import { atualizarCliente, type GravarDjen } from "./djen-cliente";
 import {
   painel,
@@ -313,6 +313,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
             c.live,
             u.id,
             req.query.documento,
+            req.query.origem === "cliente",
           );
           if (!doc) return res.sendStatus(404);
           res.set("Cache-Control", "private, no-store");
@@ -406,22 +407,35 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           );
         return res.json({ ok: true });
       }
-      if (admin && acao === "entregar") {
-        const status = await entregar(db, c.live, u.id, req.body);
-        if (status === 400)
-          return res
-            .status(400)
-            .json({
-              error:
-                "Informe uma mensagem ou selecione um arquivo Word (.docx) ou PDF válido de até 3 MB.",
-            });
-        if (status === 409)
+      if (!admin && acao === "anexar-pedido") {
+        const salvo = await anexarPedido(
+          db,
+          c.live,
+          u.id,
+          id,
+          req.body.documento,
+        );
+        if (!salvo)
           return res
             .status(409)
             .json({
               error:
-                "Pedido indisponível para entrega. Atualize a lista e confira se já foi entregue.",
+                "O pedido já tem um anexo ou não está aguardando entrega. Atualize a lista.",
             });
+        return res.json({ ok: true });
+      }
+      if (admin && acao === "entregar") {
+        const status = await entregar(db, c.live, u.id, req.body);
+        if (status === 400)
+          return res.status(400).json({
+            error:
+              "Informe uma mensagem ou selecione um arquivo Word (.docx) ou PDF válido de até 3 MB.",
+          });
+        if (status === 409)
+          return res.status(409).json({
+            error:
+              "Pedido indisponível para entrega. Atualize a lista e confira se já foi entregue.",
+          });
         return res.json({ ok: true });
       }
       if (
@@ -561,6 +575,13 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       res.sendStatus(400);
     } catch (e) {
+      if (e instanceof Error && e.message === "anexo")
+        return res
+          .status(400)
+          .json({
+            error:
+              "Documento inválido. Escolha um arquivo Word (.docx) ou PDF de até 3 MB.",
+          });
       if (e instanceof Error && e.message === "limite")
         return res.status(409).json({
           error:
