@@ -7,9 +7,10 @@ import { actorContext } from "../server/tenant-context.ts";
 import { registrarChat, validarMensagem } from "../server/chat.ts";
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create role painel_cliente;create role painel_usuario;
-create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id text,papel text default 'usuario',ativo boolean default true);
+create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id text,nome text,email text,papel text default 'usuario',ativo boolean default true);
 insert into painel_usuarios(user_id) values ('a'),('b');`);
 await db.exec(readFileSync("scripts/chat-privado.sql", "utf8"));
+await db.exec(readFileSync("scripts/chat-urgencias.sql", "utf8"));
 const [a, b] = (
   await db.query("select * from painel_usuarios order by user_id")
 ).rows;
@@ -85,6 +86,54 @@ try {
     validarMensagem({ ...msg, anexo: { ...msg.anexo, nome: "fake.exe" } }),
     null,
   );
+  const urg = "?urgencias=1";
+  const pedido = {
+    envio: crypto.randomUUID(),
+    motivo: "Perdi um prazo",
+    detalhes: "Teste privado",
+  };
+  assert.equal((await call("a", urg)).status, 403);
+  assert.equal((await call("admin", urg, pedido)).status, 400);
+  assert.equal(
+    (await call("a", urg, { ...pedido, cliente: b.id })).status,
+    400,
+  );
+  await Promise.all([call("a", urg, pedido), call("a", urg, pedido)]);
+  assert.equal(
+    (
+      await (
+        await call("a", urg, { ...pedido, envio: crypto.randomUUID() })
+      ).json()
+    ).existente,
+    true,
+  );
+  const alertas = await (await call("admin", urg)).json();
+  assert.equal(alertas.length, 1);
+  assert.equal(alertas[0].id, a.id);
+  const confirmar = alertas[0].alerta;
+  const mensagens = async (usuario) =>
+    (await (await call(usuario)).json()).mensagens.filter((m) => m.urgente);
+  assert.equal((await mensagens("a")).length, 1);
+  assert.equal((await mensagens("b")).length, 0);
+  await call("admin", url, { lido: confirmar });
+  assert.equal((await (await call("admin", urg)).json()).length, 1);
+  assert.equal((await call("a", urg, { confirmar })).status, 400);
+  assert.equal((await call("admin", urg, { confirmar })).status, 200);
+  assert.ok((await mensagens("a"))[0].confirmado_em);
+  await call("a", urg, pedido);
+  assert.equal((await (await call("admin", urg)).json()).length, 0);
+  assert.equal(
+    (
+      await call("a", urg, {
+        ...pedido,
+        envio: crypto.randomUUID(),
+        motivo: "Outra urgência",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await mensagens("a")).length, 2);
+  console.log("Urgências OK");
   console.log(
     "PASS: conversa privada, destinatário fixo, envio único, leitura e anexos",
   );

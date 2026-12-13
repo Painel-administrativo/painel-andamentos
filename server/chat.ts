@@ -1,4 +1,4 @@
-import {origemPainel} from "./origem";
+import { origemPainel } from "./origem";
 import type { Express } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -11,6 +11,7 @@ const consulta = z
     cliente: z.string().uuid().optional(),
     antes: numero.optional(),
     arquivo: numero.optional(),
+    urgencias: z.literal("1").optional(),
     resumo: z.literal("1").optional(),
   })
   .strict();
@@ -93,6 +94,67 @@ export function registrarChat(app: Express, db: Pool) {
     try {
       const q = consulta.parse(req.query);
       if (!admin && q.cliente) return res.sendStatus(403);
+      if (q.urgencias) {
+        if (Object.keys(q).length !== 1) return res.sendStatus(400);
+        if (req.method === "GET" && admin) {
+          const alertas = await db.query(
+            `SELECT m.id::text AS alerta, m.texto, m.criado, u.id, u.nome, u.email, u.ativo
+             FROM public.painel_chat m JOIN public.painel_usuarios u ON u.id=m.cliente_id
+             WHERE m.urgente AND m.confirmado_em IS NULL ORDER BY m.criado`,
+          );
+          return res.json(alertas.rows);
+        }
+        if (
+          req.method !== "POST" ||
+          !process.env.AUTH_ORIGIN ||
+          req.get("origin") !== origemPainel()
+        )
+          return res.sendStatus(403);
+        if (admin) {
+          const { confirmar } = z
+            .object({ confirmar: numero })
+            .strict()
+            .parse(req.body);
+          await db.query(
+            "UPDATE public.painel_chat SET confirmado_em=now() WHERE id=$1 AND urgente AND confirmado_em IS NULL",
+            [confirmar],
+          );
+          return res.json({ ok: true });
+        }
+        const v = z
+          .object({
+            envio: z.string().uuid(),
+            motivo: z.enum(["Perdi um prazo", "Outra urgência"]),
+            detalhes: z.string().trim().max(1500),
+          })
+          .strict()
+          .parse(req.body);
+        const texto =
+          "URGENTE · " +
+          v.motivo +
+          "\nSolicito contato urgente do Cesar." +
+          (v.detalhes ? "\n\n" + v.detalhes : "");
+        // O próprio registro do chat é o alerta, inclusive após recarregar o painel.
+        const r = await db.query(
+          `INSERT INTO public.painel_chat(cliente_id,administrador,envio,texto,urgente)
+           SELECT id,false,$2,$3,true FROM public.painel_usuarios
+           WHERE user_id=$1 AND papel='usuario' AND ativo
+           ON CONFLICT DO NOTHING RETURNING id`,
+          [ator.uid, v.envio, texto],
+        );
+        if (r.rows.length) return res.json({ ok: true });
+        const anterior = await db.query(
+          `SELECT m.envio FROM public.painel_chat m JOIN public.painel_usuarios u ON u.id=m.cliente_id
+           WHERE u.user_id=$1 AND u.ativo AND u.papel='usuario' AND m.urgente
+           AND (m.envio=$2 OR m.confirmado_em IS NULL) ORDER BY (m.envio=$2) DESC LIMIT 1`,
+          [ator.uid, v.envio],
+        );
+        if (!anterior.rows.length) return res.sendStatus(403);
+        return res.json({
+          ok: true,
+          existente: anterior.rows[0].envio !== v.envio,
+        });
+      }
       if (admin && req.method === "GET" && q.resumo) {
         const r = await db.query(
           `SELECT cliente_id,max(criado) AS ultima,count(*) FILTER (WHERE NOT administrador AND lido IS NULL)::int AS novas FROM public.painel_chat GROUP BY cliente_id`,
@@ -129,7 +191,7 @@ export function registrarChat(app: Express, db: Pool) {
           return res.send(f.arquivo);
         }
         const r = await db.query(
-          `SELECT id::text AS id,administrador,texto,nome,tipo,octet_length(arquivo) AS bytes,criado,lido FROM public.painel_chat m WHERE cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
+          `SELECT id::text AS id,administrador,urgente,confirmado_em,texto,nome,tipo,octet_length(arquivo) AS bytes,criado,lido FROM public.painel_chat m WHERE cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
           [cliente, q.antes ?? null],
         );
         return res.json({
@@ -162,14 +224,12 @@ export function registrarChat(app: Express, db: Pool) {
       );
       return res.json({ ok: true });
     } catch (e) {
-      return res
-        .status(e instanceof z.ZodError ? 400 : 503)
-        .json({
-          error:
-            e instanceof z.ZodError
-              ? "Confira a mensagem e o anexo."
-              : "Chat indisponível. Tente novamente.",
-        });
+      return res.status(e instanceof z.ZodError ? 400 : 503).json({
+        error:
+          e instanceof z.ZodError
+            ? "Confira a mensagem e o anexo."
+            : "Chat indisponível. Tente novamente.",
+      });
     }
   });
 }
