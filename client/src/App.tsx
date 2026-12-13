@@ -21,10 +21,10 @@ function AppRouter() {
   return (
     <Switch>
       {user?.role==='admin' && <Route path="/minha-area">
-        <main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b pb-4">
+        <div><main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5 shadow-sm">
             <div>
-              <h1 className="text-2xl font-semibold">Minha área</h1>
+              <h1 className="text-2xl font-bold tracking-tight">Minha área</h1>
               <p className="text-sm text-muted-foreground">Administrador · {user.nome}</p>
             </div>
             <div className="flex gap-2">
@@ -33,7 +33,7 @@ function AppRouter() {
             </div>
           </header>
           <Usuarios/>
-        </main>
+        </main></div>
       </Route>}
       <Route path="/" component={Home} />
       <Route path="/pub/:idToken" component={PublicacaoPublica} />

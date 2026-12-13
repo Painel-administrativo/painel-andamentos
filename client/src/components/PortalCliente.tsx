@@ -73,7 +73,7 @@ export function PortalCliente() {
     },
   });
   return (
-    <main className="min-h-screen bg-muted/40 pb-12 [overflow-wrap:anywhere]">
+    <main className="pb-12 [overflow-wrap:anywhere]">
       <header className="border-b bg-card">
         <div className="mx-auto max-w-6xl flex items-center gap-3 px-4 sm:px-8 py-4">
           <div className="text-primary font-bold tracking-widest">PRAZZO</div>

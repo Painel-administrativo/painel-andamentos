@@ -18,3 +18,26 @@ export function Logo({ className = "" }: { className?: string }) {
     </svg>
   );
 }
+
+/** Marca preenchida com gradiente, para cabeçalhos e tela de acesso. */
+export function BrandMark({ size = 36 }: { size?: number }) {
+  return (
+    <span className="brand-mark shrink-0" style={{ width: size, height: size }}>
+      <svg
+        width={Math.round(size * 0.58)}
+        height={Math.round(size * 0.58)}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <line x1="5" y1="6.5" x2="19" y2="6.5" />
+        <line x1="5" y1="12" x2="19" y2="12" />
+        <line x1="5" y1="17.5" x2="12.5" y2="17.5" />
+        <circle cx="17.5" cy="17.5" r="1.6" fill="currentColor" stroke="none" />
+      </svg>
+    </span>
+  );
+}
