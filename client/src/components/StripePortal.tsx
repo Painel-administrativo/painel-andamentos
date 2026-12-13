@@ -23,8 +23,14 @@ import { cnjRelatorio } from "@shared/relatorios";
 import { ImportarCarteira } from "./ImportarCarteira";
 import { LIMITE_CARTEIRA, numeroPortal } from "@shared/portal";
 
-type Servico = { id: string; nome: string; valor: number | null };
+type Servico = {
+  observacao: string;
+  id: string;
+  nome: string;
+  valor: number | null;
+};
 type Pedido = {
+  observacao: string;
   vinculado?: boolean;
   id: string;
   numero: string;
@@ -192,145 +198,6 @@ function SituacaoPedido({
     </div>
   );
 }
-export function Catalogo<T extends { id: string; nome: string }>({
-  usuarios,
-  abrir,
-}: {
-  usuarios: T[];
-  abrir: (u: T) => void;
-}) {
-  const q = useQuery<{
-    ativo: boolean;
-    live: boolean;
-    servicos: Servico[];
-    fila: { cliente_id: string; total: number }[];
-  }>({
-    queryKey: ["catalogo"],
-    queryFn: () => get(api),
-    staleTime: 0,
-    refetchInterval: 60000,
-  });
-  const [nome, N] = useState(""),
-    [preco, P] = useState("");
-  const valor = Math.round(Number(preco.replace(",", ".")) * 100);
-  const m = useMutation({
-    mutationFn: (s: { nome: string; valor: number | null }) =>
-      post(api, { acao: "catalogo", live: q.data?.live === true, ...s }),
-    onSuccess: () => {
-      N("");
-      P("");
-      void q.refetch();
-    },
-  });
-  if (q.isLoading) return <p role="status">Carregando serviços e pedidos…</p>;
-  if (
-    q.isError ||
-    !q.data?.ativo ||
-    !Array.isArray(q.data.servicos) ||
-    !Array.isArray(q.data.fila)
-  )
-    return (
-      <section className="rounded border p-4 space-y-2">
-        <h3 className="font-semibold">Serviços avulsos</h3>
-        <p role="alert">
-          Não foi possível carregar o catálogo de serviços e os pedidos.
-        </p>
-        <Button
-          variant="outline"
-          disabled={q.isFetching}
-          onClick={() => void q.refetch()}
-        >
-          Tentar novamente
-        </Button>
-      </section>
-    );
-  return (
-    <section className="border rounded p-4 space-y-3">
-      <h3 className="font-semibold">
-        Serviços avulsos · {q.data.live ? "Cobranças reais" : "Modo de teste"}
-      </h3>
-      <p className="text-sm">
-        O preço vale para novos pedidos. Sem preço, o serviço fica indisponível.
-      </p>
-      {q.data.servicos.map((s) => (
-        <div className="flex flex-wrap items-center gap-2" key={s.id}>
-          <span className="flex-1">
-            {s.nome} · {s.valor ? reais(s.valor) : "Sem preço"}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              N(s.nome);
-              P(s.valor ? (s.valor / 100).toFixed(2) : "");
-            }}
-          >
-            Definir preço
-          </Button>
-          {s.valor && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={m.isPending}
-              onClick={() => m.mutate({ nome: s.nome, valor: null })}
-            >
-              Suspender
-            </Button>
-          )}
-        </div>
-      ))}
-      <form
-        className="flex gap-2 flex-wrap"
-        onSubmit={(e) => {
-          e.preventDefault();
-          m.mutate({ nome: nome.trim(), valor: preco ? valor : null });
-        }}
-      >
-        <Input
-          className="w-full"
-          placeholder="Nome do serviço"
-          aria-label="Nome do serviço"
-          minLength={2}
-          maxLength={100}
-          required
-          value={nome}
-          onChange={(e) => N(e.target.value)}
-        />
-        <Input
-          className="w-32"
-          placeholder="Preço R$"
-          aria-label="Preço em reais"
-          inputMode="decimal"
-          pattern="[0-9]+([.,][0-9]{1,2})?"
-          value={preco}
-          onChange={(e) => P(e.target.value)}
-        />
-        <Button
-          disabled={
-            m.isPending || (!!preco && !(valor >= 100 && valor <= 99999999))
-          }
-        >
-          Salvar serviço
-        </Button>
-      </form>
-      {m.isError && <p role="alert">{m.error.message}</p>}
-      <h3 className="font-semibold">Pedidos pagos para entregar</h3>
-      {!q.data.fila.length && (
-        <p className="text-sm">Nenhuma entrega pendente.</p>
-      )}
-      {q.data.fila.map((f) => {
-        const u = usuarios.find((x) => x.id === f.cliente_id);
-        return (
-          u && (
-            <Button key={u.id} variant="outline" onClick={() => abrir(u)}>
-              {u.nome} · {f.total}
-            </Button>
-          )
-        );
-      })}
-    </section>
-  );
-}
 function Diario({ id, cliente }: { id: string; cliente?: string }) {
   const [pagina, set] = useState(1);
   const q = useQuery<{
@@ -427,6 +294,7 @@ export function StripePortal({
     live: boolean;
     processo: Processo;
     servico: string;
+    observacao: string;
     nome: string;
     valor: number;
     instrucoes: string;
@@ -907,6 +775,11 @@ export function StripePortal({
               >
                 <span>
                   {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
+                  {s.observacao && (
+                    <small className="block whitespace-pre-wrap break-words text-muted-foreground mt-1">
+                      {s.observacao}
+                    </small>
+                  )}
                 </span>
                 <Button
                   variant="outline"
@@ -930,6 +803,7 @@ export function StripePortal({
                       live,
                       processo: escolhido,
                       servico: s.id,
+                      observacao: s.observacao,
                       nome: s.nome,
                       valor: s.valor,
                       instrucoes,
@@ -995,6 +869,11 @@ export function StripePortal({
                           </p>
                         </div>
                       </div>
+                      {revisao.observacao && (
+                        <p className="text-sm whitespace-pre-wrap break-words">
+                          {revisao.observacao}
+                        </p>
+                      )}
                       {revisao.instrucoes.trim() && (
                         <div className="border-t pt-3">
                           <p className="text-xs text-muted-foreground mb-1">
@@ -1030,7 +909,9 @@ export function StripePortal({
                       !ativo ||
                       !servicos.some(
                         (s) =>
-                          s.id === revisao.servico && s.valor === revisao.valor,
+                          s.id === revisao.servico &&
+                          s.valor === revisao.valor &&
+                          s.observacao === revisao.observacao,
                       )) && (
                       <p role="alert" className="text-sm text-destructive">
                         As condições mudaram. Cancele e confira o preço
@@ -1050,7 +931,8 @@ export function StripePortal({
                           !servicos.some(
                             (s) =>
                               s.id === revisao.servico &&
-                              s.valor === revisao.valor,
+                              s.valor === revisao.valor &&
+                              s.observacao === revisao.observacao,
                           )
                         }
                         onClick={() =>
@@ -1118,6 +1000,11 @@ export function StripePortal({
                       m.mutate({ acao: "cancelar-pedido", id: o.id });
                   }}
                 />
+              )}
+              {o.observacao && (
+                <p className="text-sm whitespace-pre-wrap break-words">
+                  {o.observacao}
+                </p>
               )}
               {o.instrucoes && (
                 <p className="whitespace-pre-wrap break-words">

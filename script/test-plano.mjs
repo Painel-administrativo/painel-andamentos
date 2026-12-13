@@ -15,6 +15,7 @@ create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_
 insert into painel_usuarios default values; insert into painel_usuarios default values;
 create table processos(id bigserial primary key,owner_uid uuid,numero text,tribunal text,apelido text,observacoes text,unique(owner_uid,numero));`);
 await db.exec(fs.readFileSync("scripts/plano-mensal.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 const [a, b] = (await db.query("select * from painel_usuarios")).rows;
 const add = async (u) =>
   (
@@ -93,6 +94,8 @@ const args = {
 const buy = (body) => prepararPedido(db, stripe, a.id, "sub", body);
 await assert.rejects(buy(args), /pedido/);
 await db.query("update painel_servicos set valor=5000");
+await assert.rejects(buy({...args,observacao:"descrição desatualizada"}), /pedido/);
+await assert.rejects(buy({...args,parcelas:2}));
 await assert.rejects(buy({ ...args, valor: 4999 }), /pedido/);
 await assert.rejects(buy({ ...args, processo: other }), /pedido/);
 assert.equal(created, 0);
@@ -137,6 +140,7 @@ console.log(
   "PASS: SQL migration, CNJ isolation, paused access, prices, repeated orders, settlement and separation",
 );
 await db.exec(fs.readFileSync("scripts/stripe-live.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 const live = await painel(db, a.id, false, true);
 assert.equal(live.pedidos.length, 0);
 assert.equal(live.plano, undefined);
