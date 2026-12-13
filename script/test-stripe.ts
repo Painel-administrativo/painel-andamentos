@@ -94,3 +94,13 @@ assert.equal(situacao("active",{status:"paid"}),"active");
 assert.equal(situacao("trialing"),"trialing");
 assert.equal(situacao("unpaid"),"unpaid");
 assert.equal(situacao("past_due"),"past_due");
+
+const {origemPainel,principal,anterior}=await import("../server/origem");
+assert.equal(origemPainel(anterior,"production"),"https://prazzo.app.br");
+assert.equal(origemPainel("https://www.prazzo.app.br/","production"),principal);
+assert.equal(origemPainel(anterior,"preview"),anterior);
+assert.equal(origemPainel("https://test.example","production"),"https://test.example");
+process.env.AUTH_ORIGIN=anterior;
+process.env.STRIPE_ORIGIN=anterior;
+assert.equal(config()?.origin,principal);
+assert.equal(new URL(params("id","teste@example.org",config()!.origin).success_url!).origin,principal);

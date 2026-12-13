@@ -19,9 +19,9 @@ export function LogoutButton() {
   </Button>;
 }
 export function LegacyEntry() {
-  const target = "https://painel-andamentos-backend.vercel.app/" + (location.hash || "#/");
+  const target = "https://prazzo.app.br/" + (location.hash || "#/");
   useEffect(() => {
-    if (location.hostname === "andamentos-cf.pplx.app") location.replace(target);
+    if (["andamentos-cf.pplx.app","www.prazzo.app.br","painel-andamentos-backend.vercel.app"].includes(location.hostname)) location.replace(target);
   }, [target]);
   return <main className="min-h-screen grid place-items-center p-6 bg-background text-foreground">
     <div className="max-w-md space-y-5 text-center">

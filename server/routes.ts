@@ -1,3 +1,4 @@
+import {origemPainel} from "./origem";
 import {registrarChat} from "./chat";
 import {registrarPublicacoesCliente} from "./publicacoes-cliente";
 import {janelaDjen,pendentesDjen,resultadoDjen} from './djen-cliente';
@@ -102,7 +103,8 @@ export async function registerRoutes(
   app.use(createProductionAuth({
     url: process.env.SUPABASE_URL,
     key: process.env.SUPABASE_ANON_KEY,
-    origin: process.env.AUTH_ORIGIN,
+    origin: origemPainel(),
+    providerOrigin: process.env.AUTH_ORIGIN?.replace(/\/$/, ""),
     secret: process.env.AUTH_SESSION_SECRET,
     automationKey: process.env.AUTH_AUTOMATION_TOKEN,
     adminEmail: process.env.AUTH_ADMIN_EMAIL || "",

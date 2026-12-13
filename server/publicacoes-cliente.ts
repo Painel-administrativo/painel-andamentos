@@ -1,3 +1,4 @@
+import {origemPainel} from "./origem";
 import type { Express } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
@@ -110,7 +111,7 @@ export function registrarPublicacoesCliente(app: Express, db: Pool) {
       !a?.uid ||
       a.role !== "usuario" ||
       !process.env.AUTH_ORIGIN ||
-      req.get("origin") !== process.env.AUTH_ORIGIN.replace(/\/$/, "")
+      req.get("origin") !== origemPainel()
     )
       return res.sendStatus(403);
     try {
