@@ -13,7 +13,7 @@ import { Conversa } from "./Chat";
 
 const url = "/api/portal/chat?urgencias=1";
 const flutuante =
-  "fixed z-40 right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] rounded-full bg-red-700 text-white hover:bg-red-800 shadow-lg ring-2 ring-white gap-2 px-5 h-12 font-semibold";
+  "no-default-hover-elevate no-default-active-elevate fixed z-40 right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] rounded-full bg-red-700 text-white hover:bg-red-800 shadow-lg ring-2 ring-white gap-2 px-5 h-12 font-semibold";
 const janela = "w-[94vw] max-w-lg rounded-2xl max-h-[90dvh] overflow-y-auto";
 const conversa =
   "grid grid-rows-[auto_minmax(0,1fr)] grid-cols-[minmax(0,1fr)] h-[88dvh] w-[96vw] max-w-2xl overflow-hidden rounded-2xl p-0 gap-0";
