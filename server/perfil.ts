@@ -1,3 +1,4 @@
+import { whatsappPerfil } from "../shared/contatos";
 import { z } from "zod";
 import type { Express } from "express";
 import type { Pool } from "pg";
@@ -16,6 +17,13 @@ export function cpfValido(s: string) {
   return true;
 }
 export const dadosPerfil = z.object({
+  whatsapp: z.string().trim().max(50).transform((valor,ctx)=>{
+    if (!valor) return "";
+    const n = whatsappPerfil(valor);
+    if (n) return n;
+    ctx.addIssue({code:z.ZodIssueCode.custom,message:"Informe o WhatsApp com DDD ou use + e o código do país."});
+    return z.NEVER;
+  }).optional(),
   nascimento: z
     .string()
     .trim()
@@ -75,7 +83,7 @@ export function registrarPerfil(app: Express, db: Pool) {
     try {
       if (req.method === "GET") {
         const r = await db.query(
-          `SELECT u.nome,coalesce(to_char(p.nascimento,'YYYY-MM-DD'),'') nascimento,coalesce(p.oab,'') oab,coalesce(p.cpf,'') cpf,coalesce(p.revisao,0) revisao FROM public.painel_usuarios u LEFT JOIN public.painel_perfis p ON p.cliente_id=u.id WHERE ${filtro}`,
+          `SELECT u.nome,coalesce(to_char(p.nascimento,'YYYY-MM-DD'),'') nascimento,coalesce(p.oab,'') oab,coalesce(p.cpf,'') cpf,coalesce(p.whatsapp,'') whatsapp,coalesce(p.revisao,0) revisao FROM public.painel_usuarios u LEFT JOIN public.painel_perfis p ON p.cliente_id=u.id WHERE ${filtro}`,
           [alvo],
         );
         return r.rows.length ? res.json(r.rows[0]) : res.sendStatus(404);
@@ -89,7 +97,7 @@ export function registrarPerfil(app: Express, db: Pool) {
       const v = perfil.safeParse(req.body);
       if (!v.success)
         return res.status(400).json({ error: v.error.issues[0].message });
-      const { nome, nascimento, cpf, oab, revisao } = v.data;
+      const { nome, nascimento, cpf, oab, whatsapp, revisao } = v.data;
       const c = await db.connect();
       try {
         await c.query("BEGIN");
@@ -121,8 +129,8 @@ export function registrarPerfil(app: Express, db: Pool) {
           nome,
         ]);
         await c.query(
-          `INSERT INTO public.painel_perfis(cliente_id,nascimento,cpf,oab) VALUES($1,$2,$3,$4) ON CONFLICT(cliente_id) DO UPDATE SET nascimento=excluded.nascimento,cpf=excluded.cpf,oab=excluded.oab,revisao=painel_perfis.revisao+1`,
-          [id, nascimento || null, cpf || null, oab || null],
+          `INSERT INTO public.painel_perfis(cliente_id,nascimento,cpf,oab,whatsapp) VALUES($1,$2,$3,$4,$5) ON CONFLICT(cliente_id) DO UPDATE SET nascimento=excluded.nascimento,cpf=excluded.cpf,oab=excluded.oab,whatsapp=CASE WHEN $6 THEN excluded.whatsapp ELSE painel_perfis.whatsapp END,revisao=painel_perfis.revisao+1`,
+          [id, nascimento || null, cpf || null, oab || null, whatsapp || null, whatsapp !== undefined],
         );
         await c.query("COMMIT");
         return res.json({ ok: true });

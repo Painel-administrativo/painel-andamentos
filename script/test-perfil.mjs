@@ -10,6 +10,7 @@ await db.exec(`create role anon; create role authenticated; create role painel_c
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id text,nome text default 'Teste',papel text default 'usuario',ativo boolean default true);
 insert into painel_usuarios(user_id) values ('a'),('b');`);
 await db.exec(readFileSync("scripts/perfil-cliente.sql", "utf8"));
+await db.exec(readFileSync("scripts/perfil-whatsapp.sql", "utf8"));
 const [a, b] = (
   await db.query("select * from painel_usuarios order by user_id")
 ).rows;
@@ -43,6 +44,7 @@ try {
     nome: "Teste Cliente",
     cpf: "529.982.247-25",
     oab: "RJ 123456",
+    whatsapp: "(21) 99999-1234",
     nascimento: "2000-02-29",
     revisao: 0,
   };
@@ -53,6 +55,8 @@ try {
   for (const patch of [
     { nascimento: "2023-02-29" },
     { nascimento: "2150-10-30" },
+    { whatsapp: "99999-1234" },
+    { whatsapp: "abc" },
     { cpf: "00000000000" },
     { cpf: "52998224724" },
     { papel: "admin" },
@@ -63,6 +67,7 @@ try {
   assert.deepEqual(await (await call("admin", url)).json(), {
     ...body,
     cpf: "52998224725",
+    whatsapp: "5521999991234",
     revisao: 1,
   });
   assert.equal((await (await call("b")).json()).cpf, "");
@@ -71,6 +76,11 @@ try {
     200,
   );
   assert.equal((await (await call("a")).json()).cpf, "");
+  assert.equal((await (await call("a")).json()).whatsapp, "5521999991234");
+  assert.equal((await (await call("b")).json()).whatsapp, "");
+  assert.equal((await call("a","",{...body,whatsapp:"+55 (21) 99999-1234",revisao:2})).status,200);
+  assert.equal((await call("admin",url,{...body,whatsapp:"",revisao:3})).status,200);
+  assert.equal((await (await call("a")).json()).whatsapp,"");
   console.log("Perfil OK");
 } finally {
   server.close();
