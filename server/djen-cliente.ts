@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { consultarDjenNovamente } from "./djen-reconsulta";
+import { lerRespostaDjen } from "./djen-response";
 import type { DjenItem } from "../shared/schema";
 
 export function janelaDjen(dias: number, agora = new Date()) {
@@ -50,12 +51,58 @@ export type GravarDjen = (
   id: number,
   items: DjenItem[],
 ) => Promise<{ inseridas: number }>;
+// Três janelas inclusivas de 30 dias, dentro do orçamento da função de 60 s.
+export async function consultarHistorico(
+  numero: string,
+  fim: string,
+  requisitar = fetch,
+  esperar = (ms: number) => new Promise((r) => setTimeout(r, ms)),
+) {
+  const itens: DjenItem[] = [];
+  const dia = (n: number) =>
+    new Date(Date.parse(fim) - n * 86400000).toISOString().slice(0, 10);
+  for (const offset of [0, 30, 60]) {
+    if (offset) await esperar(2500);
+    const inicio = dia(offset + 29),
+      ate = dia(offset);
+    const parametros = new URLSearchParams({
+      numeroProcesso: numero,
+      itensPorPagina: "50",
+      dataDisponibilizacaoInicio: inicio,
+      dataDisponibilizacaoFim: ate,
+    });
+    const resposta = await requisitar(
+      "https://comunicaapi.pje.jus.br/api/v1/comunicacao?" + parametros,
+      {
+        headers: {
+          Accept: "application/json",
+          "User-Agent": "PainelAndamentos/1.0 (historico)",
+        },
+        signal: AbortSignal.timeout(9000),
+      },
+    );
+    if (resposta.status !== 200) throw Error("DJEN indisponível");
+    const lista = await lerRespostaDjen(resposta, true);
+    if (
+      lista.some(
+        (i) =>
+          i.numero_processo?.replace(/\D/g, "") !== numero ||
+          i.data_disponibilizacao! < inicio ||
+          i.data_disponibilizacao! > ate,
+      )
+    )
+      throw Error("Resposta incompatível");
+    itens.push(...lista);
+  }
+  return itens;
+}
 export async function atualizarCliente(
   db: Pool,
   uid: string,
   id: number,
   gravar: GravarDjen,
   consultar = consultarDjenNovamente,
+  historico = false,
 ) {
   const p = (
     await db.query(
@@ -75,15 +122,19 @@ export async function atualizarCliente(
   if (!reserva.rows.length) return { estado: "aguarde" };
   const { inicio, fim } = janelaDjen(6);
   let novas: number;
+  let encontradas = 0;
   try {
     const numero = p.numero.replace(/\D/g, "");
     if (numero.length !== 20) throw Error();
-    const { items } = await consultar(numero, inicio, fim);
+    const items = historico
+      ? await consultarHistorico(numero, fim)
+      : (await consultar(numero, inicio, fim)).items;
+    encontradas = items.length;
     novas = (await gravar(id, items)).inseridas;
   } catch {
     await resultadoDjen(db, id, true);
     return { estado: "falha" };
   }
   await resultadoDjen(db, id, false);
-  return { estado: "ok", novas };
+  return { estado: "ok", novas, encontradas };
 }
