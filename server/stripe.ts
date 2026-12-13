@@ -204,10 +204,26 @@ export function registrarStripe(app: Express, db: Pool) {
           .max(99999999)
           .nullable()
           .parse(req.body.valor);
-        await db.query(
-          `INSERT INTO ${schema}.painel_servicos(nome,valor) VALUES($1,$2) ON CONFLICT(nome) DO UPDATE SET valor=excluded.valor`,
-          [nome, valor],
-        );
+        const regras = z
+          .object({
+            observacao: z.string().trim().max(1500),
+            id: z.string().uuid().optional(),
+          })
+          .parse(req.body);
+        const args = [nome, valor, regras.observacao];
+        const saved = regras.id
+          ? await db.query(
+              `UPDATE ${schema}.painel_servicos SET valor=$2,observacao=$3 WHERE nome=$1 AND id=$4 RETURNING id`,
+              [...args, regras.id],
+            )
+          : await db.query(
+              `INSERT INTO ${schema}.painel_servicos(nome,valor,observacao) VALUES($1,$2,$3) ON CONFLICT(nome) DO NOTHING RETURNING id`,
+              args,
+            );
+        if (!saved.rows.length)
+          return res
+            .status(409)
+            .json({ message: "Confira o nome ou atualize o catálogo." });
         return res.json({ ok: true });
       }
       if (!c)
@@ -413,21 +429,17 @@ export function registrarStripe(app: Express, db: Pool) {
       res.sendStatus(400);
     } catch (e) {
       if (e instanceof Error && e.message === "limite")
-        return res
-          .status(409)
-          .json({
-            error:
-              "Limite de 500 processos por advogado, incluindo pausados. Nenhum processo foi incluído. Revise a seleção.",
-          });
+        return res.status(409).json({
+          error:
+            "Limite de 500 processos por advogado, incluindo pausados. Nenhum processo foi incluído. Revise a seleção.",
+        });
       if (e instanceof Error && e.message === "usuario")
         return res.sendStatus(403);
       if (e instanceof z.ZodError && req.body?.acao === "importar")
-        return res
-          .status(400)
-          .json({
-            error:
-              "Envie de 1 a 500 processos com números CNJ válidos e apelidos de até 200 caracteres.",
-          });
+        return res.status(400).json({
+          error:
+            "Envie de 1 a 500 processos com números CNJ válidos e apelidos de até 200 caracteres.",
+        });
       if (
         e instanceof z.ZodError ||
         (e instanceof Error && e.message === "cnj")

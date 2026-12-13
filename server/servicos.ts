@@ -89,7 +89,7 @@ export async function painel(
   ).rows;
   const pedidos = (
     await db.query(
-      `SELECT o.id,o.estado,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
+      `SELECT o.id,o.estado,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.observacao,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
  FROM ${schema}.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN ${schema}.painel_servicos s ON s.id=o.servico
  WHERE o.cliente_id=$1 ORDER BY o.criado DESC`,
       [u],
@@ -197,6 +197,8 @@ export async function prepararPedido(
   const b = z
     .object({
       id: z.string().uuid(),
+      observacao: z.string().max(1500).default(""),
+      parcelas: z.literal(1).default(1),
       instrucoes: z.string().trim().max(2000).default(""),
       processo: z.coerce.number().int().positive(),
       servico: z.string().uuid(),
@@ -219,17 +221,26 @@ export async function prepararPedido(
     throw Error("cartao");
   const order = (
     await db.query(
-      `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes)
- SELECT $1,u.id,p.id,s.id,s.valor,$6 FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
- JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5
+      `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes,observacao)
+ SELECT $1,u.id,p.id,s.id,s.valor,$6,s.observacao FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
+ JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5 AND s.observacao=$7
  WHERE u.id=$2 AND u.ativo AND p.id=$3
  ON CONFLICT(cliente_id,processo_id,servico) WHERE entregue IS NULL AND estado<>'cancelado'
  DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
-      [b.id, cliente, b.processo, b.servico, b.valor, b.instrucoes],
+      [
+        b.id,
+        cliente,
+        b.processo,
+        b.servico,
+        b.valor,
+        b.instrucoes,
+        b.observacao,
+      ],
     )
   ).rows[0];
   if (
     !order ||
+    order.observacao !== b.observacao ||
     order.instrucoes !== b.instrucoes ||
     order.valor !== b.valor ||
     order.estado !== "pendente"
