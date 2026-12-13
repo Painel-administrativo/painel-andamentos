@@ -1,3 +1,4 @@
+import {registrarPerfil} from "./perfil";
 import {origemPainel} from "./origem";
 import {registrarChat} from "./chat";
 import {registrarPublicacoesCliente} from "./publicacoes-cliente";
@@ -136,6 +137,7 @@ export async function registerRoutes(
    next();
   });
   registrarChat(app,systemPool);
+  registrarPerfil(app,systemPool);
   registrarPublicacoesCliente(app,systemPool);
   registrarStripe(app,systemPool,(id,items)=>storage.inserirPublicacoes(id,items,systemPool));
   registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
