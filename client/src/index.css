@@ -252,20 +252,59 @@
     color: white;
   }
 
-  /* Navegação por abas em formato de "pílulas" roláveis */
-  .nav-pills {
-    @apply flex w-full gap-1 overflow-x-auto rounded-xl border bg-card/80 p-1 shadow-sm backdrop-blur;
+  /* Navegação principal: abas sublinhadas, roláveis no celular */
+  .nav-tabs {
+    @apply flex h-auto w-full items-end justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 text-muted-foreground;
     scrollbar-width: none;
   }
-  .nav-pills::-webkit-scrollbar { display: none; }
-  .nav-pill {
-    @apply relative shrink-0 gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium text-muted-foreground transition-colors;
+  .nav-tabs::-webkit-scrollbar { display: none; }
+  .nav-tab {
+    @apply relative shrink-0 gap-2 rounded-none rounded-t-md px-3 pb-3 pt-2 text-sm font-medium text-muted-foreground transition-colors;
   }
-  .nav-pill:hover { @apply text-foreground bg-muted; }
-  .nav-pill[data-state=active] {
-    @apply !bg-primary !text-primary-foreground shadow-sm;
+  .nav-tab:hover { @apply text-foreground; }
+  .nav-tab::after {
+    content: "";
+    @apply absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-transparent transition-colors;
   }
-  .nav-pill[data-state=active] .nav-pill-count { @apply text-primary-foreground/80; }
+  .nav-tab[data-state=active] {
+    @apply !bg-transparent !text-foreground !shadow-none font-semibold;
+  }
+  .nav-tab[data-state=active]::after { @apply bg-primary; }
+  .nav-tab[data-state=active] svg { @apply text-primary; }
+  .nav-tab-count {
+    @apply rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-muted-foreground;
+  }
+
+  /* Controle segmentado (escolha única) */
+  .segmented {
+    @apply inline-flex items-center gap-0.5 rounded-lg bg-muted p-[3px] overflow-x-auto max-w-full;
+    scrollbar-width: none;
+  }
+  .segmented-item {
+    @apply inline-flex h-[30px] shrink-0 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-muted-foreground transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .segmented-item:hover:not(:disabled) { @apply text-foreground; }
+  .segmented-item[data-state=on] {
+    @apply bg-card text-foreground shadow-sm;
+  }
+  .segmented-count {
+    @apply rounded-full bg-primary/10 px-1.5 text-[11px] font-semibold tabular-nums text-primary;
+  }
+
+  /* Filtros liga/desliga */
+  .chip {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full border bg-card px-3 text-xs font-medium text-muted-foreground transition-colors;
+  }
+  .chip:hover { @apply text-foreground border-foreground/20; }
+  .chip[data-state=on] {
+    @apply border-primary/40 bg-primary/10 text-primary;
+  }
+  .chip-dot { @apply h-1.5 w-1.5 rounded-full bg-current opacity-60; }
+  .chip[data-state=on] .chip-dot { @apply opacity-100; }
+  .chip-count {
+    @apply rounded-full bg-foreground/5 px-1.5 text-[11px] font-semibold tabular-nums;
+  }
+  .chip[data-state=on] .chip-count { @apply bg-primary text-primary-foreground; }
 
   .toolbar-surface {
     @apply rounded-xl border bg-card p-2.5 shadow-sm;

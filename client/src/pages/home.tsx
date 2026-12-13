@@ -19,9 +19,6 @@ import { CardPublicacoes } from "@/components/CardPublicacoes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -58,6 +55,9 @@ import {
   Users,
   UserCog,
   ShieldCheck,
+  ArrowUpDown,
+  ChevronDown,
+  Clock,
 } from "lucide-react";
 import {
   formatarCNJ,
@@ -381,12 +381,12 @@ export default function Home() {
   const semProcessos = !isLoading && !erroProcessos && processos.length === 0;
 
   return (
-    <div className="min-h-screen app-backdrop text-foreground">
+    <div className="text-foreground">
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/75 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 pt-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <BrandMark size={38} />
+            <BrandMark size={36} />
             <div className="leading-tight">
               <h1 className="text-base font-bold tracking-tight text-foreground">
                 Painel de Andamentos
@@ -413,102 +413,76 @@ export default function Home() {
             </Button>
           </div>
         </div>
-      </header>
-
-      <main className="mx-auto max-w-[1280px] px-4 sm:px-6 py-6">
-        {/* Barra de controle */}
-        <div className="flex flex-col gap-3 mb-6">
+        <div className="mx-auto max-w-[1280px] px-2 sm:px-4 mt-2">
           <Tabs className="min-w-0 w-full" value={aba} onValueChange={(v) => setAba(v as any)}>
-            <TabsList className="nav-pills h-auto justify-start text-muted-foreground">
-              <TabsTrigger className="nav-pill" value="painel" data-testid="tab-painel">
+            <TabsList className="nav-tabs h-auto justify-start rounded-none bg-transparent p-0">
+              <TabsTrigger className="nav-tab" value="painel" data-testid="tab-painel">
                 <LayoutDashboard className="h-4 w-4" /> Painel de andamentos
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="processos" data-testid="tab-processos">
+              <TabsTrigger className="nav-tab" value="processos" data-testid="tab-processos">
                 <Briefcase className="h-4 w-4" /> Meus processos
                 {processos.length > 0 && (
-                  <span className="nav-pill-count text-xs tabular-nums text-muted-foreground">{processos.length}</span>
+                  <span className="nav-tab-count">{processos.length}</span>
                 )}
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="publicacoes" data-testid="tab-publicacoes">
+              <TabsTrigger className="nav-tab" value="publicacoes" data-testid="tab-publicacoes">
                 <Newspaper className="h-4 w-4" /> Publicações
                 <BadgeNaoLidas />
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="logs" data-testid="tab-logs">
+              <TabsTrigger className="nav-tab" value="logs" data-testid="tab-logs">
                 <History className="h-4 w-4" /> Histórico DJEN
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="calendario">
+              <TabsTrigger className="nav-tab" value="calendario">
                 <CalendarDays className="h-4 w-4" /> Calendário e suspensões
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="relatorios">
+              <TabsTrigger className="nav-tab" value="relatorios">
                 <BarChart3 className="h-4 w-4" /> Relatórios
               </TabsTrigger>
-              <TabsTrigger className="nav-pill" value="contatos">
+              <TabsTrigger className="nav-tab" value="contatos">
                 <Users className="h-4 w-4" /> Contatos
               </TabsTrigger>
               {isAdmin && (
-                <TabsTrigger className="nav-pill" value="usuarios">
+                <TabsTrigger className="nav-tab" value="usuarios">
                   <UserCog className="h-4 w-4" /> Usuários
                 </TabsTrigger>
               )}
             </TabsList>
           </Tabs>
+        </div>
+      </header>
 
-          <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "toolbar-surface flex flex-wrap items-center gap-2"}>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setBulkOpen(true)}
-              data-testid="button-adicionar-lote"
+      <main className="mx-auto max-w-[1280px] px-4 sm:px-6 py-6">
+        {/* Barra de ações */}
+        <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "mb-5 flex flex-wrap items-center justify-between gap-3"}>
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="radiogroup"
+              aria-label="Quais processos atualizar"
+              className="segmented"
             >
-              <ClipboardPaste className="h-4 w-4 mr-1.5" /> Adicionar em lote
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setEditando(null);
-                setAddOpen(true);
-              }}
-              data-testid="button-adicionar"
-            >
-              <Plus className="h-4 w-4 mr-1.5" /> Adicionar
-            </Button>
-            <div className="flex flex-wrap items-center gap-3 px-3 sm:border-l sm:ml-1">
-              <label
-                htmlFor="chk-so-pendentes"
-                className="flex items-center gap-1.5 text-sm text-muted-foreground cursor-pointer select-none"
-                title="Atualiza apenas processos com erro, não encontrado ou sem consulta"
-              >
-                <Checkbox
-                  id="chk-so-pendentes"
-                  checked={soPendentes}
-                  onCheckedChange={(v) =>
-                    setModoAtualizar(v === true ? "pendentes" : "todos")
-                  }
-                  disabled={atualizando||lotes.pendente}
-                  data-testid="checkbox-so-pendentes"
-                />
-                Só pendentes{totalPendentes > 0 ? ` (${totalPendentes})` : ""}
-              </label>
-              <label
-                htmlFor="chk-so-2ograu"
-                className="flex items-center gap-1.5 text-sm text-muted-foreground cursor-pointer select-none"
-                title="Reverifica se os processos em 2º grau ganharam cobertura no Datajud"
-              >
-                <Checkbox
-                  id="chk-so-2ograu"
-                  checked={so2oGrau}
-                  onCheckedChange={(v) =>
-                    setModoAtualizar(v === true ? "2ograu" : "todos")
-                  }
-                  disabled={atualizando||lotes.pendente}
-                  data-testid="checkbox-so-2ograu"
-                />
-                Só 2º grau{total2oGrau > 0 ? ` (${total2oGrau})` : ""}
-              </label>
+              {([
+                ["todos", "Todos", null, "Atualiza todos os processos", "checkbox-todos"],
+                ["pendentes", "Pendentes", totalPendentes, "Atualiza apenas processos com erro, não encontrado ou sem consulta", "checkbox-so-pendentes"],
+                ["2ograu", "2º grau", total2oGrau, "Reverifica se os processos em 2º grau ganharam cobertura no Datajud", "checkbox-so-2ograu"],
+              ] as const).map(([modo, rotulo, qtd, dica, testid]) => (
+                <button
+                  key={modo}
+                  type="button"
+                  role="radio"
+                  aria-checked={modoAtualizar === modo}
+                  data-state={modoAtualizar === modo ? "on" : "off"}
+                  title={dica}
+                  disabled={atualizando || lotes.pendente}
+                  onClick={() => setModoAtualizar(modo)}
+                  data-testid={testid}
+                  className="segmented-item"
+                >
+                  {rotulo}
+                  {qtd ? <span className="segmented-count">{qtd}</span> : null}
+                </button>
+              ))}
             </div>
             <Button
-              size="sm"
               onClick={handleAtualizar}
               disabled={
                 atualizando || atualizandoIds.size>0 ||
@@ -517,18 +491,36 @@ export default function Home() {
                 (so2oGrau && total2oGrau === 0)))
               }
               data-testid="button-atualizar"
-              className="sm:ml-auto shadow-sm"
             >
-              <RefreshCw className={`h-4 w-4 mr-1.5 ${atualizando ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${atualizando ? "animate-spin" : ""}`} />
               {lotes.pendente ? "Retomar atualização" : soPendentes
                 ? "Atualizar pendentes"
                 : so2oGrau
                   ? "Reverificar 2º grau"
                   : "Atualizar andamentos"}
             </Button>
-            {atualizando&&<Button size="sm" variant="outline" onClick={lotes.pausar}>Pausar após este lote</Button>}
-            {!atualizando&&lotes.pendente&&<Button size="sm" variant="outline" onClick={lotes.encerrar}>Encerrar acompanhamento</Button>}
-            {!atualizando&&!lotes.pendente&&!!lotes.plano?.falhas.length&&<Button size="sm" variant="outline" onClick={()=>lotes.executar(lotes.plano!.falhas,"falhas")}>Reconsultar erros ({lotes.plano.falhas.length})</Button>}
+            {atualizando&&<Button variant="outline" onClick={lotes.pausar}>Pausar após este lote</Button>}
+            {!atualizando&&lotes.pendente&&<Button variant="outline" onClick={lotes.encerrar}>Encerrar acompanhamento</Button>}
+            {!atualizando&&!lotes.pendente&&!!lotes.plano?.falhas.length&&<Button variant="outline" onClick={()=>lotes.executar(lotes.plano!.falhas,"falhas")}>Reconsultar erros ({lotes.plano.falhas.length})</Button>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => setBulkOpen(true)}
+              data-testid="button-adicionar-lote"
+            >
+              <ClipboardPaste className="h-4 w-4" /> Adicionar em lote
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEditando(null);
+                setAddOpen(true);
+              }}
+              data-testid="button-adicionar"
+            >
+              <Plus className="h-4 w-4" /> Adicionar processo
+            </Button>
           </div>
         </div>
         {lotes.plano&&<div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm" role="status" aria-live="polite">
@@ -547,98 +539,109 @@ export default function Home() {
         ) : (
           <>
             {/* Filtros */}
-            <div className="flex flex-col md:flex-row md:items-center gap-3 mb-4">
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Buscar por apelido, número, classe ou órgão"
-                  value={busca}
-                  onChange={(e) => setBusca(e.target.value)}
-                  className="pl-9 h-10 rounded-lg bg-card shadow-xs"
-                  data-testid="input-busca"
-                />
-              </div>
-              <div className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-xs overflow-x-auto">
-                {(["Todos", "TJRJ", "TRF2", "TRT1", "TJSP", "TJRS"] as const).map((t) => (
-                  <button
-                    key={t}
-                    onClick={() => setFiltroTribunal(t)}
-                    data-testid={`filtro-tribunal-${t}`}
-                    className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
-                      filtroTribunal === t
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="nao-lidos"
-                  checked={soNaoLidos}
-                  onCheckedChange={setSoNaoLidos}
-                  data-testid="switch-nao-lidos"
-                />
-                <Label htmlFor="nao-lidos" className="text-sm text-muted-foreground cursor-pointer">
-                  Só não lidos{totalNaoLidos > 0 ? ` (${totalNaoLidos})` : ""}
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="recentes"
-                  checked={soRecentes}
-                  onCheckedChange={setSoRecentes}
-                  data-testid="switch-recentes"
-                />
-                <Label htmlFor="recentes" className="text-sm text-muted-foreground cursor-pointer">
-                  Só movimentação recente (30 dias)
-                </Label>
-              </div>
-            </div>
-
-            <label className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
-              Ordenar por
-              <select className="rounded-lg border bg-card px-2.5 py-1.5 shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/40" value={ordenacao} onChange={e => {
-                setOrdenacao(e.target.value === "alfabetica" ? "alfabetica" : "andamentos");
-                setOrdemCongelada(null);
-              }}>
-                <option value="andamentos">Andamentos (não lidos primeiro)</option>
-                <option value="alfabetica">Ordem alfabética (A–Z)</option>
-              </select>
-            </label>
-            {/* Status da última atualização + progresso */}
-            <div className="flex items-center justify-between mb-3 text-xs text-muted-foreground min-h-[20px]">
-              <span className="flex items-center gap-2 flex-wrap" data-testid="text-contagem">
-                <span>
-                  {filtrados.length} de {processos.length} processo(s)
-                </span>
-                {(() => {
-                  const total2oGrau = enriquecidos.filter((p) => p._status === "2o_grau").length;
-                  if (total2oGrau === 0) return null;
-                  return (
-                    <span
-                      className="inline-flex items-center rounded-md border border-blue-400/40 bg-blue-50 dark:bg-blue-950/30 px-1.5 py-0.5 text-blue-700 dark:text-blue-300"
-                      title="Processos de 2º grau do TJRJ — acompanhamento manual pelo portal"
-                      data-testid="badge-total-2grau"
+            <div className="mb-4 rounded-xl border bg-card shadow-sm">
+              <div className="flex flex-col gap-2.5 p-2.5 lg:flex-row lg:items-center">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Buscar por apelido, número, classe ou órgão"
+                    value={busca}
+                    onChange={(e) => setBusca(e.target.value)}
+                    className="pl-9 h-9 border-transparent bg-muted/60 shadow-none focus-visible:bg-card"
+                    data-testid="input-busca"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="segmented" role="group" aria-label="Filtrar por tribunal">
+                    {(["Todos", "TJRJ", "TRF2", "TRT1", "TJSP", "TJRS"] as const).map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setFiltroTribunal(t)}
+                        aria-pressed={filtroTribunal === t}
+                        data-state={filtroTribunal === t ? "on" : "off"}
+                        data-testid={`filtro-tribunal-${t}`}
+                        className="segmented-item"
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="relative flex items-center">
+                    <span className="sr-only">Ordenar por</span>
+                    <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                    <select
+                      className="h-9 appearance-none rounded-lg border bg-card pl-8 pr-8 text-sm font-medium shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/40"
+                      value={ordenacao}
+                      onChange={e => {
+                        setOrdenacao(e.target.value === "alfabetica" ? "alfabetica" : "andamentos");
+                        setOrdemCongelada(null);
+                      }}
                     >
-                      {total2oGrau} de 2º grau · manual
+                      <option value="andamentos">Não lidos primeiro</option>
+                      <option value="alfabetica">Ordem alfabética (A–Z)</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  </label>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t bg-muted/30 px-3 py-2 rounded-b-xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={soNaoLidos}
+                    data-state={soNaoLidos ? "on" : "off"}
+                    onClick={() => setSoNaoLidos(!soNaoLidos)}
+                    data-testid="switch-nao-lidos"
+                  >
+                    <span className="chip-dot" /> Só não lidos
+                    {totalNaoLidos > 0 && <span className="chip-count">{totalNaoLidos}</span>}
+                  </button>
+                  <button
+                    type="button"
+                    className="chip"
+                    aria-pressed={soRecentes}
+                    data-state={soRecentes ? "on" : "off"}
+                    onClick={() => setSoRecentes(!soRecentes)}
+                    data-testid="switch-recentes"
+                  >
+                    <Clock className="h-3.5 w-3.5" /> Movimentação nos últimos 30 dias
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-2 flex-wrap" data-testid="text-contagem">
+                    <span className="tabular-nums">
+                      <strong className="font-semibold text-foreground">{filtrados.length}</strong> de {processos.length} processo(s)
                     </span>
-                  );
-                })()}
-              </span>
-              {atualizando ? (
-                <span className="text-primary" data-testid="text-progresso">
-                  {progresso}
-                </span>
-              ) : (
-                ultimaAtualizacao && (
-                  <span data-testid="text-ultima-atualizacao">
-                    Consulta {tempoRelativo(ultimaAtualizacao)}{lotes.plano?.erro ? " · com falhas" : ""}
+                    {(() => {
+                      const total2oGrau = enriquecidos.filter((p) => p._status === "2o_grau").length;
+                      if (total2oGrau === 0) return null;
+                      return (
+                        <span
+                          className="inline-flex items-center rounded-full border border-blue-400/40 bg-blue-50 dark:bg-blue-950/30 px-2 py-0.5 text-blue-700 dark:text-blue-300"
+                          title="Processos de 2º grau do TJRJ — acompanhamento manual pelo portal"
+                          data-testid="badge-total-2grau"
+                        >
+                          {total2oGrau} de 2º grau · manual
+                        </span>
+                      );
+                    })()}
                   </span>
-                )
-              )}
+                  {atualizando ? (
+                    <span className="text-primary font-medium" data-testid="text-progresso">
+                      {progresso}
+                    </span>
+                  ) : (
+                    ultimaAtualizacao && (
+                      <span className="flex items-center gap-1" data-testid="text-ultima-atualizacao">
+                        <RefreshCw className="h-3 w-3" />
+                        Consulta {tempoRelativo(ultimaAtualizacao)}{lotes.plano?.erro ? " · com falhas" : ""}
+                      </span>
+                    )
+                  )}
+                </div>
+              </div>
             </div>
 
             {erroProcessos && <div role="alert" className="rounded-lg border border-destructive p-4 mb-3 space-y-2"><p className="text-sm">{erroProcessos.message}</p><Button variant="outline" disabled={recarregandoProcessos} onClick={()=>void recarregarProcessos()}>{recarregandoProcessos?'Carregando…':'Tentar carregar processos novamente'}</Button></div>}

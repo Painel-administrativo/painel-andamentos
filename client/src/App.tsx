@@ -21,7 +21,7 @@ function AppRouter() {
   return (
     <Switch>
       {user?.role==='admin' && <Route path="/minha-area">
-        <div className="min-h-screen app-backdrop"><main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
+        <div><main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
           <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card p-5 shadow-sm">
             <div>
               <h1 className="text-2xl font-bold tracking-tight">Minha área</h1>
