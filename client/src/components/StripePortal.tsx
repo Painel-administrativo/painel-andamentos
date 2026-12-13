@@ -9,6 +9,7 @@ import {
 import {
   AlertDialog,
   AlertDialogContent,
+  AlertDialogTrigger,
   AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogCancel,
@@ -186,16 +187,78 @@ function SituacaoPedido({
             Consultar pagamento
           </Button>
           {!cliente && pedido.vinculado !== false && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={
-                ocupado || consulta.isFetching || estado === "processando"
-              }
-              onClick={cancelar}
-            >
-              Cancelar tentativa pendente
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={
+                    ocupado || consulta.isFetching || estado === "processando"
+                  }
+                >
+                  Cancelar tentativa pendente
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent className="w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto grid-cols-1 gap-0 p-0 rounded-2xl sm:rounded-2xl shadow-2xl">
+                <div className="p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center gap-3">
+                    <span className="size-10 shrink-0 grid place-items-center rounded-xl bg-amber-100 text-amber-900">
+                      <CreditCard className="size-5" aria-hidden />
+                    </span>
+                    <span className="text-xs font-bold tracking-widest text-primary">
+                      PRAZZO · {live ? "PAGAMENTOS" : "SIMULAÇÃO"}
+                    </span>
+                  </div>
+                  <div className="space-y-2">
+                    <AlertDialogTitle className="text-xl leading-tight">
+                      Cancelar tentativa de pagamento?
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                      O cancelamento vale apenas para esta tentativa. Você
+                      poderá solicitar o serviço novamente.
+                    </AlertDialogDescription>
+                  </div>
+                  <div className="rounded-xl bg-muted/50 border p-4 text-sm space-y-3">
+                    <div className="flex justify-between gap-2 flex-wrap font-semibold">
+                      <span className="break-words min-w-0">{pedido.nome}</span>
+                      <span className="whitespace-nowrap tabular-nums">
+                        {reais(pedido.valor)}
+                      </span>
+                    </div>
+                    <div className="border-t pt-3 space-y-1">
+                      <p className="text-xs text-muted-foreground">Processo</p>
+                      {pedido.apelido && (
+                        <p className="font-medium break-words">
+                          {pedido.apelido}
+                        </p>
+                      )}
+                      <p className="tabular-nums break-words">
+                        {cnjRelatorio(pedido.numero)}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <ShieldCheck
+                      aria-hidden
+                      className="size-5 shrink-0 text-teal-700"
+                    />
+                    Sua assinatura permanece inalterada.
+                  </p>
+                </div>
+                <div className="border-t p-4 sm:px-6 flex flex-col sm:flex-row gap-2 sm:justify-end">
+                  <AlertDialogCancel className="mt-0">Voltar</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    disabled={
+                      ocupado || consulta.isFetching || estado === "processando"
+                    }
+                    onClick={cancelar}
+                  >
+                    Cancelar tentativa
+                  </AlertDialogAction>
+                </div>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </div>
       )}
@@ -1146,14 +1209,9 @@ export function StripePortal({
                   url={url}
                   cliente={cliente}
                   ocupado={m.isPending}
-                  cancelar={() => {
-                    if (
-                      confirm(
-                        "Cancelar esta tentativa? Depois, você poderá fazer uma nova solicitação.",
-                      )
-                    )
-                      m.mutate({ acao: "cancelar-pedido", id: o.id });
-                  }}
+                  cancelar={() =>
+                    m.mutate({ acao: "cancelar-pedido", id: o.id })
+                  }
                 />
               )}
               {o.observacao && (
