@@ -1,0 +1,174 @@
+import type { Express } from "express";
+import type { Pool } from "pg";
+import { z } from "zod";
+import { currentActor } from "./tenant-context";
+import { validarEntrega } from "./documento";
+
+const numero = z.coerce.number().int().safe().positive();
+const consulta = z
+  .object({
+    cliente: z.string().uuid().optional(),
+    antes: numero.optional(),
+    arquivo: numero.optional(),
+    resumo: z.literal("1").optional(),
+  })
+  .strict();
+const enviar = z
+  .object({
+    envio: z.string().uuid(),
+    texto: z.string().trim().max(5000),
+    anexo: z
+      .object({
+        nome: z
+          .string()
+          .min(3)
+          .max(180)
+          .regex(/^[^/\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+$/),
+        base64: z.string().min(4).max(4194304),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine((v) => !!v.texto || !!v.anexo);
+const leitura = z.object({ lido: numero }).strict();
+
+function formato(nome: string, b: Buffer) {
+  const ext = nome.toLowerCase().split(".").pop();
+  const comeca = (s: string, offset = 0) =>
+    b.subarray(offset, offset + s.length).equals(Buffer.from(s, "latin1"));
+  if (ext === "txt" && !b.includes(0)) return "text/plain";
+  if (ext === "png" && comeca("\x89PNG\r\n\x1a\n")) return "image/png";
+  if ((ext === "jpg" || ext === "jpeg") && comeca("\xff\xd8\xff"))
+    return "image/jpeg";
+  if (ext === "webp" && comeca("RIFF") && comeca("WEBP", 8))
+    return "image/webp";
+  if (ext === "gif" && (comeca("GIF89a") || comeca("GIF87a")))
+    return "image/gif";
+  if (
+    ext === "mp3" &&
+    (comeca("ID3") || (b[0] === 255 && (b[1] & 224) === 224))
+  )
+    return "audio/mpeg";
+  if (ext === "wav" && comeca("RIFF") && comeca("WAVE", 8)) return "audio/wav";
+  if ((ext === "ogg" || ext === "oga" || ext === "opus") && comeca("OggS"))
+    return "audio/ogg";
+  if (ext === "webm" && comeca("\x1a\x45\xdf\xa3")) return "audio/webm";
+  if ((ext === "m4a" || ext === "mp4") && comeca("ftyp", 4)) return "audio/mp4";
+}
+export function validarMensagem(body: unknown) {
+  const v = enviar.parse(body);
+  const a = v.anexo;
+  if (!a) return { ...v, nome: null, tipo: null, arquivo: null };
+  const arquivo = Buffer.from(a.base64, "base64");
+  if (
+    !arquivo.length ||
+    arquivo.length > 3145728 ||
+    arquivo.toString("base64") !== a.base64
+  )
+    return null;
+  let tipo = formato(a.nome, arquivo);
+  if (
+    /\.(pdf|docx)$/i.test(a.nome) &&
+    validarEntrega({ id: v.envio, documento: a })
+  )
+    tipo = /\.pdf$/i.test(a.nome)
+      ? "application/pdf"
+      : "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  return tipo
+    ? { envio: v.envio, texto: v.texto, nome: a.nome, tipo, arquivo }
+    : null;
+}
+export function registrarChat(app: Express, db: Pool) {
+  app.all("/api/portal/chat", async (req, res) => {
+    const ator = currentActor();
+    if (!ator || ator.system || !["usuario", "admin"].includes(ator.role))
+      return res.sendStatus(403);
+    const admin = ator.role === "admin";
+    res.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    try {
+      const q = consulta.parse(req.query);
+      if (!admin && q.cliente) return res.sendStatus(403);
+      if (admin && req.method === "GET" && q.resumo) {
+        const r = await db.query(
+          `SELECT cliente_id,max(criado) AS ultima,count(*) FILTER (WHERE NOT administrador AND lido IS NULL)::int AS novas FROM public.painel_chat GROUP BY cliente_id`,
+        );
+        return res.json(r.rows);
+      }
+      if (admin && !q.cliente) return res.sendStatus(400);
+      // Somente o administrador escolhe a conversa. O cliente é identificado pela sessão.
+      const cliente = (
+        await db.query(
+          `SELECT id FROM public.painel_usuarios WHERE papel='usuario' AND ${admin ? "id=$1" : "user_id=$1 AND ativo"}`,
+          [admin ? q.cliente : ator.uid],
+        )
+      ).rows[0]?.id;
+      if (!cliente) return res.sendStatus(403);
+      if (req.method === "GET") {
+        if (q.resumo) {
+          const r = await db.query(
+            "SELECT count(*)::int AS novas FROM public.painel_chat WHERE cliente_id=$1 AND administrador AND lido IS NULL",
+            [cliente],
+          );
+          return res.json(r.rows);
+        }
+        if (q.arquivo) {
+          const f = (
+            await db.query(
+              "SELECT nome,tipo,arquivo FROM public.painel_chat WHERE cliente_id=$1 AND id=$2 AND arquivo IS NOT NULL",
+              [cliente, q.arquivo],
+            )
+          ).rows[0];
+          if (!f) return res.sendStatus(404);
+          res.attachment(f.nome);
+          res.set("Content-Type", f.tipo);
+          return res.send(f.arquivo);
+        }
+        const r = await db.query(
+          `SELECT id::text AS id,administrador,texto,nome,tipo,octet_length(arquivo) AS bytes,criado,lido FROM public.painel_chat m WHERE cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
+          [cliente, q.antes ?? null],
+        );
+        return res.json({
+          mensagens: r.rows.slice(0, 40).reverse(),
+          mais: r.rows.length > 40,
+        });
+      }
+      if (
+        req.method !== "POST" ||
+        !process.env.AUTH_ORIGIN ||
+        req.get("origin") !== process.env.AUTH_ORIGIN.replace(/\/$/, "")
+      )
+        return res.sendStatus(403);
+      if (req.body?.lido !== undefined) {
+        const { lido } = leitura.parse(req.body);
+        await db.query(
+          "UPDATE public.painel_chat SET lido=now() WHERE cliente_id=$1 AND administrador<>$2 AND id<=$3 AND lido IS NULL",
+          [cliente, admin, lido],
+        );
+        return res.json({ ok: true });
+      }
+      const v = validarMensagem(req.body);
+      if (!v)
+        return res
+          .status(400)
+          .json({ error: "Arquivo inválido. Confira o formato e o tamanho." });
+      await db.query(
+        `INSERT INTO public.painel_chat(cliente_id,administrador,envio,texto,nome,tipo,arquivo) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(cliente_id,administrador,envio) DO NOTHING`,
+        [cliente, admin, v.envio, v.texto, v.nome, v.tipo, v.arquivo],
+      );
+      return res.json({ ok: true });
+    } catch (e) {
+      return res
+        .status(e instanceof z.ZodError ? 400 : 503)
+        .json({
+          error:
+            e instanceof z.ZodError
+              ? "Confira a mensagem e o anexo."
+              : "Chat indisponível. Tente novamente.",
+        });
+    }
+  });
+}

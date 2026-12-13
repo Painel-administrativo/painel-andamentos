@@ -1,3 +1,4 @@
+import {Chat} from "./Chat";
 import { StripePortal } from "./StripePortal";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -80,6 +81,7 @@ export function PortalCliente() {
               {user?.email}
             </p>
           </div>
+          <Chat/>
           <LogoutButton />
         </div>
       </header>

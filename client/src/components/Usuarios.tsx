@@ -1,3 +1,4 @@
+import {Chat} from "./Chat";
 import { Catalogo, useCatalogo } from "./Catalogo";
 import {
   Users,
@@ -95,6 +96,7 @@ export function Usuarios() {
           </h2>
         </div>
         <div className="flex flex-wrap gap-6">
+          <Chat clientes={clientes}/>
           {tabs.slice(2).map(([nome, Icon, n]) => (
             <button
               key={nome}
