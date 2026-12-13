@@ -26,6 +26,8 @@ type Resumo = { cliente_id?: string; ultima?: string; novas: number };
 type Msg = {
   id: string;
   administrador: boolean;
+  urgente?: boolean;
+  confirmado_em?: string;
   texto: string;
   criado: string;
   lido?: string;
@@ -185,7 +187,7 @@ export function Chat({ clientes }: { clientes?: Cliente[] }) {
     </Dialog>
   );
 }
-function Conversa({ cliente }: { cliente?: Cliente }) {
+export function Conversa({ cliente }: { cliente?: Cliente }) {
   const url = api + (cliente ? "?cliente=" + cliente.id : "");
   const sep = cliente ? "&" : "?";
   const lista = useRef<HTMLDivElement>(null);
@@ -308,6 +310,9 @@ function Conversa({ cliente }: { cliente?: Cliente }) {
                   : "bg-card rounded-bl-sm border")
               }
             >
+              {m.urgente && <p className="mb-2 text-xs font-semibold bg-rose-100 text-rose-950 px-2 py-1 rounded">
+                {m.confirmado_em ? "Recebimento confirmado em " + quando(m.confirmado_em) : "Alerta pendente de confirmação"}
+              </p>}
               {m.texto && (
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {m.texto}

@@ -1,3 +1,4 @@
+import {Panico,Alertas} from "@/components/Panico";
 import {PortalCliente} from '@/components/PortalCliente';
 import {Usuarios} from '@/components/Usuarios';
 import {Button} from '@/components/ui/button';
@@ -17,8 +18,10 @@ import AuthGate, { LegacyEntry } from "@/components/AuthGate";
 
 function AppRouter() {
   const {user}=useAuth();
-  if(user?.role==='usuario')return <PortalCliente/>;
+  if(user?.role==='usuario')return <><PortalCliente/><Panico/></>;
   return (
+    <>
+    {user?.role==="admin" && <Alertas/>}
     <Switch>
       {user?.role==='admin' && <Route path="/minha-area">
         <div><main className="mx-auto max-w-5xl p-4 sm:p-7 space-y-6">
@@ -38,7 +41,7 @@ function AppRouter() {
       <Route path="/" component={Home} />
       <Route path="/pub/:idToken" component={PublicacaoPublica} />
       <Route component={NotFound} />
-    </Switch>
+    </Switch></>
   );
 }
 
