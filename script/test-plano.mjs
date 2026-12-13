@@ -1,9 +1,13 @@
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 import assert from "node:assert/strict";
-const { gerenciar, prepararPedido, registrarPagamento, painel } = await import(
-  process.cwd() + "/server/servicos.ts"
-);
+const {
+  consultarPagamento,
+  gerenciar,
+  prepararPedido,
+  registrarPagamento,
+  painel,
+} = await import(process.cwd() + "/server/servicos.ts");
 const db = new PGlite();
 await db.exec(`create role anon;create role authenticated;create role painel_cliente;create role painel_usuario;
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id uuid default gen_random_uuid(),ativo boolean default true,papel text default 'usuario');
@@ -91,9 +95,29 @@ await db.query("update painel_servicos set valor=5000");
 await assert.rejects(buy({ ...args, valor: 4999 }), /pedido/);
 await assert.rejects(buy({ ...args, processo: other }), /pedido/);
 assert.equal(created, 0);
-await buy(args);
+assert.equal((await buy(args)).pedido, args.id);
 await buy({ ...args, id: crypto.randomUUID() });
 assert.equal(created, 1);
+const status = () => consultarPagamento(db, stripe, a.id, args.id, false);
+assert.equal(
+  await consultarPagamento(db, stripe, b.id, args.id, false),
+  undefined,
+);
+assert.equal((await status()).resultado, "aguardando");
+pi.status = "requires_payment_method";
+pi.last_payment_error = { code: "card_declined" };
+assert.equal((await status()).resultado, "recusado");
+pi.last_payment_error = { code: "expired_card" };
+assert.equal((await status()).resultado, "falhou");
+pi.status = "processing";
+assert.equal((await status()).resultado, "processando");
+pi.status = "requires_action";
+assert.equal((await status()).resultado, "autenticacao");
+pi.status = "succeeded";
+pi.amount_received = 1;
+await assert.rejects(status(), /pagamento/);
+assert.equal(created, 1);
+
 await registrarPagamento(db, {
   ...pi,
   status: "succeeded",
@@ -163,6 +187,11 @@ await registrarPagamento(db, { ...paid, livemode: false }, true);
 assert.equal(
   (await painel(db, a.id, false, true)).pedidos[0].estado,
   "pendente",
+);
+stripe.paymentIntents.retrieve = async () => paid;
+assert.equal(
+  (await consultarPagamento(db, stripe, a.id, args.id, true)).resultado,
+  "pago",
 );
 await registrarPagamento(db, paid, true);
 assert.equal((await painel(db, a.id, false, true)).pedidos[0].estado, "pago");
