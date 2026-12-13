@@ -19,6 +19,7 @@ await db.exec(fs.readFileSync("scripts/plano-mensal.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/djen-cliente.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/remover-servico.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/entrega-documento.sql", "utf8"));
 const [a, b] = (await db.query("select * from painel_usuarios")).rows;
 const add = async (u) =>
   (
@@ -160,6 +161,7 @@ console.log(
 await db.exec(fs.readFileSync("scripts/stripe-live.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/remover-servico.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/entrega-documento.sql", "utf8"));
 const live = await painel(db, a.id, false, true);
 assert.equal(live.pedidos.length, 0);
 assert.equal(live.plano, undefined);
@@ -231,6 +233,29 @@ assert.equal(
 );
 await registrarPagamento(db, paid, true);
 assert.equal((await painel(db, a.id, false, true)).pedidos[0].estado, "pago");
+const {entregar,documentoPedido,validarEntrega}=await import("../server/entrega.ts");
+const {zipSync,strToU8}=await import("fflate");
+const bytes=Buffer.from(zipSync({
+  "[Content_Types].xml":strToU8('<Types>application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml</Types>'),
+  "word/document.xml":strToU8("<document>Minuta de teste</document>"),
+}));
+const entrega={id:args.id, documento:{nome:"Minuta de ação.docx",base64:bytes.toString("base64")}};
+assert.equal(validarEntrega({id:args.id,resposta:" "}),null);
+assert.equal(validarEntrega({...entrega,documento:{...entrega.documento,nome:"minuta.pdf"}}),null);
+assert.equal(validarEntrega({...entrega,documento:{...entrega.documento,base64:"A".repeat(4194308)}}),null);
+assert.ok(validarEntrega({id:args.id,documento:{nome:"documento.pdf",base64:Buffer.from("%PDF-1.7\n%%EOF").toString("base64")}}));
+assert.equal(await entregar(db,true,b.id,entrega),409);
+assert.equal(await entregar(db,true,a.id,entrega),200);
+assert.equal(await entregar(db,true,a.id,{id:args.id,resposta:"substituir"}),409);
+assert.equal(await documentoPedido(db,true,b.id,args.id),undefined);
+assert.equal(await documentoPedido(db,false,a.id,args.id),undefined);
+assert.deepEqual(Buffer.from((await documentoPedido(db,true,a.id,args.id)).arquivo),bytes);
+const recebido=(await painel(db,a.id,false,true)).pedidos[0];
+assert.equal(recebido.arquivo_nome,entrega.documento.nome);
+assert.equal(recebido.arquivo_bytes,bytes.length);
+assert.equal(recebido.arquivo,undefined);
+assert.equal(await entregar(db,false,a.id,{id:args.id,resposta:"Mensagem sem anexo"}),200);
+console.log("PASS: entrega com e sem documento, isolamento, download íntegro e bloqueio de substituição");
 const { lerLinhas } = await import(process.cwd() + "/client/src/lib/lote.ts");
 const cnj = (i) => {
   const ordem = String(i).padStart(7, "0");

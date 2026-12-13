@@ -1,3 +1,4 @@
+import { EntregaPedido, DocumentoEntregue } from "./EntregaPedido";
 import { PublicacoesCliente } from "./PublicacoesCliente";
 import {
   CircleCheck,
@@ -32,6 +33,9 @@ type Servico = {
   valor: number | null;
 };
 type Pedido = {
+  arquivo_nome?: string;
+  arquivo_bytes?: number;
+  entregue?: string;
   observacao: string;
   vinculado?: boolean;
   id: string;
@@ -347,9 +351,11 @@ const secoes = [
 type Secao = (typeof secoes)[number][0];
 export function StripePortal({
   cliente,
+  destinatario,
   children,
 }: {
   cliente?: string;
+  destinatario?: string;
   children?: React.ReactNode;
 }) {
   const [cadastrando, cadastrar] = useState(false);
@@ -617,6 +623,16 @@ export function StripePortal({
               </button>
             ))}
           </nav>
+          {aba !== "Pedidos" &&
+            pedidos.some((p) => p.estado === "entregue" && p.arquivo_nome) && (
+              <button
+                className="text-sm text-primary font-medium underline flex items-center gap-2"
+                onClick={() => navegar("Pedidos")}
+              >
+                <FileText className="size-4" />
+                Ver documentos entregues em Pedidos
+              </button>
+            )}
           {suspenso && (
             <section
               role="alert"
@@ -1386,28 +1402,21 @@ export function StripePortal({
               {o.resposta && (
                 <p className="whitespace-pre-wrap break-words">{o.resposta}</p>
               )}
-              {cliente && o.estado === "pago" && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const resposta = new FormData(e.currentTarget).get(
-                      "resposta",
-                    );
-                    if (confirm("Publicar a entrega para este cliente?"))
-                      m.mutate({ acao: "entregar", id: o.id, resposta });
-                  }}
-                >
-                  <textarea
-                    className="border rounded w-full p-2 bg-background"
-                    placeholder="Texto da entrega ao cliente"
-                    name="resposta"
-                    rows={5}
-                    maxLength={50000}
-                    required
-                  />
-                  <Button disabled={m.isPending}>Entregar ao cliente</Button>
-                </form>
+              {o.estado === "entregue" && o.arquivo_nome && (
+                <DocumentoEntregue pedido={o} url={url} />
               )}
+              {cliente &&
+                o.estado === "pago" &&
+                (destinatario ? (
+                  <EntregaPedido
+                    pedido={o}
+                    cliente={destinatario}
+                    url={url}
+                    live={live}
+                  />
+                ) : (
+                  <p>Aguardando identificação do destinatário.</p>
+                ))}
             </article>
           ))}
       </div>

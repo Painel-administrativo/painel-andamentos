@@ -89,7 +89,7 @@ export async function painel(
   ).rows;
   const pedidos = (
     await db.query(
-      `SELECT o.id,o.estado,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.observacao,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
+      `SELECT o.id,o.estado,o.entregue,o.arquivo_nome,octet_length(o.arquivo) AS arquivo_bytes,(o.pagamento IS NOT NULL) AS vinculado,o.criado,o.valor,o.resposta,o.observacao,o.instrucoes,o.servico,p.numero,p.apelido,s.nome
  FROM ${schema}.painel_pedidos o JOIN public.processos p ON p.id=o.processo_id JOIN ${schema}.painel_servicos s ON s.id=o.servico
  WHERE o.cliente_id=$1 ORDER BY o.criado DESC`,
       [u],

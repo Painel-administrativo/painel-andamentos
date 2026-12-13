@@ -45,6 +45,9 @@ jobs:
       - name: Testes de atualização de andamentos em lotes
         run: node --import tsx script/test-andamentos-lotes.ts
 
+      - name: Testes da carteira, pedidos e documentos
+        run: node --import tsx script/test-plano.mjs
+
       - name: Testes de autenticação
         run: node --import tsx script/test-production-auth.ts && node --import tsx script/test-multiuser-auth.ts && node --import tsx script/test-cadastro-google.ts && node --import tsx script/test-tenant-pool.ts && node --import tsx script/test-portal.ts
 

@@ -1,3 +1,4 @@
+import { documentoPedido, entregar } from "./entrega";
 import { atualizarCliente, type GravarDjen } from "./djen-cliente";
 import {
   painel,
@@ -306,6 +307,19 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       ).rows[0];
       if (!u) return res.sendStatus(403);
       if (req.method === "GET") {
+        if (req.query.documento !== undefined) {
+          const doc = await documentoPedido(
+            db,
+            c.live,
+            u.id,
+            req.query.documento,
+          );
+          if (!doc) return res.sendStatus(404);
+          res.set("Cache-Control", "private, no-store");
+          res.set("X-Content-Type-Options", "nosniff");
+          res.attachment(doc.arquivo_nome);
+          return res.send(doc.arquivo);
+        }
         if ((req.query.processo && !admin) || (admin && req.query.pedido)) {
           const page = z.coerce
             .number()
@@ -393,15 +407,22 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
         return res.json({ ok: true });
       }
       if (admin && acao === "entregar") {
-        const r = await db.query(
-          `UPDATE ${schema}.painel_pedidos SET resposta=$3,estado='entregue',entregue=now() WHERE id=$1 AND cliente_id=$2 AND estado='pago'`,
-          [
-            id,
-            u.id,
-            z.string().trim().min(1).max(50000).parse(req.body.resposta),
-          ],
-        );
-        return res.status(r.rowCount ? 200 : 409).json({ ok: !!r.rowCount });
+        const status = await entregar(db, c.live, u.id, req.body);
+        if (status === 400)
+          return res
+            .status(400)
+            .json({
+              error:
+                "Informe uma mensagem ou selecione um arquivo Word (.docx) ou PDF válido de até 3 MB.",
+            });
+        if (status === 409)
+          return res
+            .status(409)
+            .json({
+              error:
+                "Pedido indisponível para entrega. Atualize a lista e confira se já foi entregue.",
+            });
+        return res.json({ ok: true });
       }
       if (
         !admin &&
