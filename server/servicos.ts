@@ -85,7 +85,7 @@ export async function painel(
 ) {
   const schema = billingSchema(live);
   const servicos = (
-    await db.query(`SELECT * FROM ${schema}.painel_servicos ORDER BY nome`)
+    await db.query(`SELECT * FROM ${schema}.painel_servicos WHERE removido_em IS NULL ORDER BY nome`)
   ).rows;
   const pedidos = (
     await db.query(
@@ -223,7 +223,7 @@ export async function prepararPedido(
     await db.query(
       `INSERT INTO ${schema}.painel_pedidos(id,cliente_id,processo_id,servico,valor,instrucoes,observacao)
  SELECT $1,u.id,p.id,s.id,s.valor,$6,s.observacao FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id
- JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5 AND s.observacao=$7
+ JOIN ${schema}.painel_servicos s ON s.id=$4 AND s.valor=$5 AND s.removido_em IS NULL AND s.observacao=$7
  WHERE u.id=$2 AND u.ativo AND p.id=$3
  ON CONFLICT(cliente_id,processo_id,servico) WHERE entregue IS NULL AND estado<>'cancelado'
  DO UPDATE SET cliente_id=excluded.cliente_id RETURNING *`,
