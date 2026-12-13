@@ -1,4 +1,4 @@
-import {origemPainel} from "./origem";
+import { origemPainel } from "./origem";
 import { anexarPedido, documentoPedido, entregar } from "./entrega";
 import { atualizarCliente, type GravarDjen } from "./djen-cliente";
 import {
@@ -6,6 +6,7 @@ import {
   billingSchema,
   gerenciar,
   prepararPedido,
+  retomarPagamento,
   registrarPagamento,
   consultarPagamento,
 } from "./servicos";
@@ -28,8 +29,7 @@ export function config() {
   const origin = stripeOrigin && origemPainel(stripeOrigin);
   if (
     (live &&
-      (process.env.VERCEL_ENV !== "production" ||
-        origin !== origemPainel())) ||
+      (process.env.VERCEL_ENV !== "production" || origin !== origemPainel())) ||
     !publishable?.startsWith(`pk_${mode}_`) ||
     (!key?.startsWith(`sk_${mode}_`) && !key?.startsWith(`rk_${mode}_`)) ||
     !secret?.startsWith("whsec_") ||
@@ -418,12 +418,10 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           req.body.documento,
         );
         if (!salvo)
-          return res
-            .status(409)
-            .json({
-              error:
-                "O pedido já tem um anexo ou não está aguardando entrega. Atualize a lista.",
-            });
+          return res.status(409).json({
+            error:
+              "O pedido já tem um anexo ou não está aguardando entrega. Atualize a lista.",
+          });
         return res.json({ ok: true });
       }
       if (admin && acao === "entregar") {
@@ -442,7 +440,14 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       if (
         !admin &&
-        ["cadastrar", "importar", "editar", "pausar", "comprar"].includes(acao)
+        [
+          "cadastrar",
+          "importar",
+          "editar",
+          "pausar",
+          "comprar",
+          "retomar-pagamento",
+        ].includes(acao)
       ) {
         const ativo = (
           await db.query(
@@ -454,6 +459,17 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           return res
             .status(403)
             .json({ error: "Ative a assinatura para continuar." });
+        if (acao === "retomar-pagamento") {
+          const pedido = await retomarPagamento(
+            db,
+            c.stripe,
+            u.id,
+            ativo.assinatura,
+            req.body,
+            c.live,
+          );
+          return res.json({ ...pedido, publica: c.publishable });
+        }
         if (acao === "comprar") {
           const pedido = await prepararPedido(
             db,
@@ -578,12 +594,10 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       res.sendStatus(400);
     } catch (e) {
       if (e instanceof Error && e.message === "anexo")
-        return res
-          .status(400)
-          .json({
-            error:
-              "Documento inválido. Escolha um arquivo Word (.docx) ou PDF de até 3 MB.",
-          });
+        return res.status(400).json({
+          error:
+            "Documento inválido. Escolha um arquivo Word (.docx) ou PDF de até 3 MB.",
+        });
       if (e instanceof Error && e.message === "limite")
         return res.status(409).json({
           error:
