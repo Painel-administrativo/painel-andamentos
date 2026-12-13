@@ -57,3 +57,54 @@ await db.close();
 console.log(
   "PASS: sete dias, histórico, isolamento, leitura, comunicação, prazo e ajuste manual",
 );
+const { consultarHistorico } = await import("../server/djen-cliente.ts");
+const numero = "08034605720228190075",
+  periodos = [];
+const itens = await consultarHistorico(
+  numero,
+  "2026-12-13",
+  async (url) => {
+    const params = new URL(url).searchParams;
+    assert.equal(params.get("numeroProcesso"), numero);
+    const inicio = params.get("dataDisponibilizacaoInicio");
+    periodos.push([inicio, params.get("dataDisponibilizacaoFim")]);
+    return Response.json({
+      items: [
+        {
+          numero_processo: numero,
+          data_disponibilizacao: inicio,
+          hash: inicio,
+        },
+      ],
+      count: 1,
+    });
+  },
+  async () => {},
+);
+assert.equal(itens.length, 3);
+assert.deepEqual(periodos, [
+  ["2026-11-14", "2026-12-13"],
+  ["2026-10-15", "2026-11-13"],
+  ["2026-09-15", "2026-10-14"],
+]);
+await assert.rejects(
+  consultarHistorico(numero, "2026-12-13", async () =>
+    Response.json({
+      items: [
+        {
+          numero_processo: "outro",
+          data_disponibilizacao: "2026-11-16",
+          hash: "x",
+        },
+      ],
+    }),
+  ),
+);
+await assert.rejects(
+  consultarHistorico(numero, "2026-12-13", async () =>
+    Response.json({ items: [], count: 1 }),
+  ),
+);
+console.log(
+  "PASS: histórico de 90 dias, sem lacunas, CNJ e resposta incompleta",
+);

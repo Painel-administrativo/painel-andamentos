@@ -357,6 +357,8 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
             a.uid,
             z.coerce.number().int().safe().positive().parse(req.body.processo),
             gravar,
+            undefined,
+            req.body.historico === true,
           ),
         );
       }

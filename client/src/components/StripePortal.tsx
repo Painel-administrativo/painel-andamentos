@@ -391,9 +391,16 @@ export function StripePortal({
   const [andamento, informar] = useState("");
   const parar = useRef(false);
   const diario = useMutation({
-    mutationFn: async (lista: Processo[]) => {
+    mutationFn: async ({
+      lista,
+      historico = false,
+    }: {
+      lista: Processo[];
+      historico?: boolean;
+    }) => {
       parar.current = false;
-      let novas = 0,
+      let encontradas = 0,
+        novas = 0,
         erros = 0,
         aguardando = 0,
         feitos = 0;
@@ -403,6 +410,7 @@ export function StripePortal({
         try {
           const r = await post(api, {
             acao: "atualizar-djen",
+            historico,
             processo: p.id,
             live,
           });
@@ -410,8 +418,10 @@ export function StripePortal({
             await q.refetch();
             return "Atualização suspensa. Confira a situação da assinatura.";
           }
-          if (r.estado === "ok") novas += r.novas;
-          else if (r.estado === "aguarde") aguardando++;
+          if (r.estado === "ok") {
+            novas += r.novas;
+            encontradas += r.encontradas ?? r.novas;
+          } else if (r.estado === "aguarde") aguardando++;
           else erros++;
         } catch {
           erros++;
@@ -430,9 +440,17 @@ export function StripePortal({
         if (erros)
           return "Consulta inconclusiva. Confira o processo e tente novamente.";
         D(String(lista[0].id));
-        return novas
-          ? "Novas publicações encontradas · " + novas
-          : "Consulta concluída sem novas publicações.";
+        const periodo = historico ? "90 dias" : "7 dias";
+        return encontradas
+          ? "Últimos " +
+              periodo +
+              " · Encontradas no DJEN · " +
+              encontradas +
+              " · Novas no histórico · " +
+              novas
+          : "Nenhuma publicação retornada pelo DJEN nos últimos " +
+              periodo +
+              ".";
       }
       return (
         (feitos < lista.length ? "Interrompida. " : "") +
@@ -866,14 +884,14 @@ export function StripePortal({
                     <>
                       <Button
                         variant="outline"
-                        onClick={() => diario.mutate(monitorados)}
+                        onClick={() => diario.mutate({ lista: monitorados })}
                       >
                         Atualizar carteira · {monitorados.length}
                       </Button>
                       {!!falhas.length && (
                         <Button
                           variant="outline"
-                          onClick={() => diario.mutate(falhas)}
+                          onClick={() => diario.mutate({ lista: falhas })}
                         >
                           Repetir falhas · {falhas.length}
                         </Button>
@@ -962,20 +980,38 @@ export function StripePortal({
                         D(aberto === String(p.id) ? "" : String(p.id))
                       }
                     >
-                      <Newspaper size={15} className="mr-2" /> Publicações DJEN
+                      <Newspaper size={15} className="mr-2" /> Ver histórico
+                      DJEN
                     </Button>
                     {ativo && !p.djen_pausado && (
                       <Button
                         size="sm"
                         variant="outline"
                         disabled={diario.isPending}
-                        onClick={() => diario.mutate([p])}
+                        onClick={() => diario.mutate({ lista: [p] })}
                       >
                         {diario.isPending &&
-                        diario.variables?.length === 1 &&
-                        diario.variables[0].id === p.id
+                        !diario.variables.historico &&
+                        diario.variables?.lista.length === 1 &&
+                        diario.variables.lista[0].id === p.id
                           ? "Consultando…"
                           : "Atualizar DJEN"}
+                      </Button>
+                    )}
+                    {ativo && !p.djen_pausado && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={diario.isPending}
+                        onClick={() =>
+                          diario.mutate({ lista: [p], historico: true })
+                        }
+                      >
+                        {diario.isPending &&
+                        diario.variables.historico &&
+                        diario.variables.lista[0].id === p.id
+                          ? "Buscando histórico…"
+                          : "Buscar últimos 90 dias"}
                       </Button>
                     )}
                     {ativo && (
@@ -1027,8 +1063,8 @@ export function StripePortal({
                       </>
                     )}
                   </div>
-                  {diario.variables?.length === 1 &&
-                    diario.variables[0].id === p.id && (
+                  {diario.variables?.lista.length === 1 &&
+                    diario.variables.lista[0].id === p.id && (
                       <p role="status" className="text-sm">
                         {andamento}
                       </p>
