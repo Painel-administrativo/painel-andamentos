@@ -28,6 +28,21 @@ health = consultar('/api/auth/automation-health')
 if health.get('ok') is not True or health.get('scope') != 'daily-monitoring':
     sys.exit('Autenticação da automação não confirmada.')
 admin = 1 if os.environ['CARTEIRA'] == 'admin' else 0
+falhas_planos = 0
+if not admin:
+    anterior = str(uuid.UUID(int=0))
+    try:
+        while anterior:
+            revisao = consultar(f'/api/publicacoes/atualizar?renovacoes={anterior}', 'POST')
+            falhas_planos += revisao['falhas']
+            proximo = revisao['cursor']
+            if proximo and uuid.UUID(proximo) <= uuid.UUID(anterior):
+                raise ValueError()
+            anterior = proximo
+    except Exception:
+        falhas_planos += 1
+    if falhas_planos:
+        print('Renovações sem confirmação permanecem suspensas. Verifique a Stripe.', flush=True)
 rodada = str(uuid.uuid4())
 cursor = 0
 offset = processos = novidades = erros = 0
@@ -44,7 +59,7 @@ for lote in range(2000):
     print(f'Lote {offset}: {data["processados"]} processos, {data["novasPublicacoes"]} novidades, {data["erros"]} erros', flush=True)
     if data['concluido']:
         print(f'Fim da sequência: {processos} processos, {novidades} novidades, {erros} erros. Ausência de erros não certifica cobertura integral.', flush=True)
-        sys.exit(1 if erros else 0)
+        sys.exit(1 if erros or falhas_planos else 0)
     if data['proximoOffset'] <= offset:
         sys.exit('Sem avanço; consulta inconclusiva.')
     if 'ultimoId' in data:

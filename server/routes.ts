@@ -1,5 +1,5 @@
 import {janelaDjen,pendentesDjen,resultadoDjen} from './djen-cliente';
-import {registrarStripe,webhookStripe} from './stripe';
+import {registrarStripe,webhookStripe,verificarRenovacoes} from './stripe';
 import {permitirOperacaoPortal} from './portal-policy';
 import {registrarPortal} from './portal-routes';
 import {accessRepository,registrarUsuarios} from './usuarios';
@@ -481,6 +481,9 @@ export async function registerRoutes(
   app.post("/api/publicacoes/atualizar", async (req, res) => {
     let logId: string | undefined;
     try {
+      if(currentActor()?.system && req.query.renovacoes!==undefined){
+        return res.json(await verificarRenovacoes(systemPool,z.string().uuid().parse(req.query.renovacoes)));
+      }
       const limite = Math.min(50, Math.max(1, parseInt(String(req.query.limite ?? "20"), 10) || 20));
       const offset = Math.max(0, parseInt(String(req.query.offset ?? "0"), 10) || 0);
       const dias = Math.min(30, Math.max(1, parseInt(String(req.query.dias ?? "3"), 10) || 3));
@@ -574,7 +577,7 @@ export async function registerRoutes(
           // Mesma validação na resposta inicial e na repetição após HTTP 429.
           const items = await lerRespostaDjen(resp,clienteDiario);
           if (items.length === 0) continue;
-          const { inseridas } = await storage.inserirPublicacoes(p.id, items);
+          const { inseridas } = await storage.inserirPublicacoes(p.id, items, clienteDiario ? systemPool : pool);
           if (inseridas > 0) {
             processosComNovas.push({
               id: p.id,
