@@ -43,7 +43,7 @@ assert.equal(
   0,
 );
 await db.query(
-  "insert into painel_planos(cliente_id,estado) values($1,'active')",
+  "insert into painel_planos(cliente_id,estado,assinatura,proxima) values($1,'active','sub',now()+interval '1 day')",
   [a.id],
 );
 await assert.rejects(
@@ -171,7 +171,7 @@ assert.equal(
   0,
 );
 await db.query(
-  "insert into stripe_live.painel_planos(cliente_id,estado) values($1,'trialing')",
+  "insert into stripe_live.painel_planos(cliente_id,estado,assinatura,proxima) values($1,'trialing','sub',now()+interval '1 day')",
   [a.id],
 );
 await db.query("update processos set djen_pausado=false where id=$1", [id]);
@@ -179,6 +179,18 @@ assert.equal(
   (await db.query("select * from painel_djen_ativos")).rows.length,
   1,
 );
+await db.exec(fs.readFileSync("scripts/djen-pagamento.sql","utf8"));
+for(const estado of ["past_due","unpaid","incomplete","paused"]){
+  await db.query("update stripe_live.painel_planos set estado=$1",[estado]);
+  assert.deepEqual(await fila(),[]);
+  assert.equal((await manual(a.user_id)).estado,"indisponivel");
+  assert.equal((await painel(db,a.id,false,true)).processos.length,1);
+}
+await db.query("update stripe_live.painel_planos set estado='active',proxima=now()-interval '1 second'");
+assert.equal((await manual(a.user_id)).estado,"indisponivel");
+await db.query("update stripe_live.painel_planos set estado='active',proxima=now()+interval '1 day'");
+assert.equal((await db.query("select * from painel_djen_ativos")).rows.length,1);
+console.log("PASS: assinatura vencida ou em atraso bloqueia DJEN e preserva carteira");
 await assert.rejects(
   prepararPedido(db, stripe, a.id, "sub", args, true),
   /cartao/,

@@ -375,7 +375,8 @@ export class PgStorage implements IStorage {
            processo_id, hash, data_disponibilizacao,
            tipo_comunicacao, tipo_documento, nome_orgao, nome_classe,
            texto, link, numero_comunicacao, raw_json
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+         ) SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+         ${destino === systemPool ? "WHERE EXISTS (SELECT 1 FROM public.painel_djen_ativos WHERE id=$1)" : ""}
          ON CONFLICT DO NOTHING`,
         [
           processoId,

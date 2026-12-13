@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import express from "express";
-import { config, params, webhookStripe } from "../server/stripe";
+import { config, params, webhookStripe, estadoAssinatura } from "../server/stripe";
 import { once } from "node:events";
 import { AddressInfo } from "node:net";
 process.env.STRIPE_PUBLIC_KEY = "pk_test_fixture";
@@ -86,3 +86,11 @@ try {
 } finally {
   server.close();
 }
+const situacao = (status:string,latest_invoice?:unknown) =>
+  estadoAssinatura({status,latest_invoice} as import("stripe").default.Subscription);
+assert.equal(situacao("active",{status:"open",attempted:true}),"past_due");
+assert.equal(situacao("active",{status:"draft"}),"confirmando");
+assert.equal(situacao("active",{status:"paid"}),"active");
+assert.equal(situacao("trialing"),"trialing");
+assert.equal(situacao("unpaid"),"unpaid");
+assert.equal(situacao("past_due"),"past_due");

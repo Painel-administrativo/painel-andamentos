@@ -57,7 +57,8 @@ type Dados = {
   ativo: boolean;
   live: boolean;
   primeira: boolean;
-  plano?: { id: string; estado: string; proxima: string };
+  falhaFinal?: boolean;
+  plano?: { vigente: boolean; id: string; estado: string; proxima: string };
   servicos: Servico[];
   pedidos: Pedido[];
   processos: Processo[];
@@ -71,6 +72,9 @@ const nomes: Record<string, string> = {
   pendente: "Aguardando confirmação",
   trialing: "Período gratuito",
   active: "Ativa",
+  confirmando: "Aguardando confirmação",
+  incomplete: "Pagamento incompleto",
+  paused: "Suspensa",
   past_due: "Em atraso",
   paid: "Paga",
   open: "Em aberto",
@@ -399,6 +403,10 @@ export function StripePortal({
             processo: p.id,
             live,
           });
+          if (r.estado === "bloqueado") {
+            await q.refetch();
+            return "Atualização suspensa. Confira a situação da assinatura.";
+          }
           if (r.estado === "ok") novas += r.novas;
           else if (r.estado === "aguarde") aguardando++;
           else erros++;
@@ -502,7 +510,10 @@ export function StripePortal({
       </>
     );
   const { plano: r, primeira, processos, servicos, pedidos } = q.data;
-  const ativo = r && ["active", "trialing"].includes(r.estado);
+  const ativo = !!r?.vigente;
+  const falhou =
+    q.data.falhaFinal || (!!r && ["unpaid", "past_due"].includes(r.estado));
+  const suspenso = falhou || (r && !ativo && r.estado !== "pendente");
   const monitorados = processos.filter((p) => !p.djen_pausado);
   const falhas = monitorados.filter((p) => p.falhou);
   const lista = processos.filter(
@@ -528,8 +539,12 @@ export function StripePortal({
                 className="mt-2 text-sm text-cyan-50 underline underline-offset-4"
                 onClick={() => navegar("Assinatura")}
               >
-                {r ? nomes[r.estado] || r.estado : "Ver plano mensal"} ·{" "}
-                {live ? "Stripe" : "Stripe em teste"}
+                {r
+                  ? suspenso && ["active", "trialing"].includes(r.estado)
+                    ? "Aguardando confirmação"
+                    : nomes[r.estado] || r.estado
+                  : "Ver plano mensal"}{" "}
+                · {live ? "Stripe" : "Stripe em teste"}
               </button>
             </div>
             <div className="flex gap-5 sm:gap-9">
@@ -563,6 +578,63 @@ export function StripePortal({
               </button>
             ))}
           </nav>
+          {suspenso && (
+            <section
+              role="alert"
+              className="rounded-xl border border-amber-300 bg-amber-50 text-amber-950 p-4 sm:p-5 flex gap-3"
+            >
+              <CircleAlert className="size-5 shrink-0 mt-0.5" aria-hidden />
+              <div className="space-y-2 min-w-0">
+                <h2 className="font-semibold">
+                  {falhou
+                    ? "Pagamento da assinatura não realizado"
+                    : "Assinatura sem confirmação de pagamento"}
+                </h2>
+                <p className="text-sm">
+                  As consultas automáticas e manuais do DJEN estão suspensas.
+                  Seus processos e as publicações anteriores continuam
+                  disponíveis.
+                </p>
+                <p className="text-sm">
+                  {q.data.falhaFinal
+                    ? "A assinatura foi encerrada. Contrate um novo plano para retomar as consultas."
+                    : "Após a confirmação do pagamento, você poderá atualizar a carteira ou aguardar a próxima consulta diária."}
+                </p>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {r ? (
+                    <>
+                      <Button
+                        disabled={m.isPending}
+                        onClick={() =>
+                          m.mutate({ acao: "regularizar", id: r.id })
+                        }
+                      >
+                        Ver fatura na Stripe
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={m.isPending}
+                        onClick={() =>
+                          m.mutate({ acao: "verificar-plano", id: r.id })
+                        }
+                      >
+                        Verificar pagamento
+                      </Button>
+                    </>
+                  ) : (
+                    <Button onClick={() => navegar("Assinatura")}>
+                      Ver assinatura
+                    </Button>
+                  )}
+                </div>
+                {m.data?.aviso && (
+                  <p className="text-sm" role="status">
+                    {m.data.aviso}
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
           <div hidden={aba !== "Curadoria"}>{children}</div>
         </>
       )}
@@ -586,11 +658,15 @@ export function StripePortal({
         </p>
         <p className="text-sm">
           {r
-            ? nomes[r.estado] || r.estado
+            ? suspenso && ["active", "trialing"].includes(r.estado)
+              ? "Aguardando confirmação"
+              : nomes[r.estado] || r.estado
             : primeira
               ? "Primeiros 30 dias gratuitos."
               : "Nova assinatura com cobrança imediata."}{" "}
-          {r?.proxima && " · Fim do ciclo em " + data(new Date(r.proxima))}
+          {ativo &&
+            r?.proxima &&
+            " · Fim do ciclo em " + data(new Date(r.proxima))}
         </p>
         {!cliente && (
           <p className="text-sm">
@@ -695,7 +771,7 @@ export function StripePortal({
                   </Button>
                 )}
             </div>
-            {!ativo && (
+            {!ativo && !suspenso && (
               <p className="text-sm">
                 Ative o plano para cadastrar processos, receber novas consultas
                 e contratar serviços.
@@ -823,7 +899,9 @@ export function StripePortal({
                         ? "Pausado"
                         : ativo
                           ? "Ativo"
-                          : "Sem plano ativo"}
+                          : suspenso
+                            ? "Suspenso"
+                            : "Sem plano ativo"}
                     </span>
                   </div>
                   <div className="text-sm space-y-1">

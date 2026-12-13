@@ -1,4 +1,4 @@
-import {atualizarCliente,type GravarDjen} from "./djen-cliente";
+import { atualizarCliente, type GravarDjen } from "./djen-cliente";
 import {
   painel,
   billingSchema,
@@ -77,6 +77,53 @@ export function params(
     ],
   };
 }
+export function estadoAssinatura(s: Stripe.Subscription) {
+  if (
+    s.status === "incomplete_expired" ||
+    (s.status === "canceled" &&
+      s.cancellation_details?.reason === "payment_failed")
+  )
+    return "cancelada_por_falha";
+  if (s.status !== "active") return s.status;
+  const f = s.latest_invoice;
+  if (!f || typeof f === "string") return "confirmando";
+  if (f.status === "paid") return "active";
+  return f.attempted || f.status === "uncollectible"
+    ? "past_due"
+    : "confirmando";
+}
+async function conferir(
+  db: Pool,
+  c: NonNullable<ReturnType<typeof config>>,
+  id: string,
+) {
+  const sub = await c.stripe.subscriptions.retrieve(id, {
+    expand: ["latest_invoice"],
+  });
+  await sync(db, sub, c.live);
+  return sub;
+}
+// Reconciliar em lotes antes da coleta, inclusive se um webhook atrasar.
+export async function verificarRenovacoes(db: Pool, apos: string) {
+  const c = config();
+  if (!c) throw Error("Stripe indisponível");
+  const planos = (
+    await db.query(
+      `SELECT id,assinatura FROM ${billingSchema(c.live)}.painel_planos
+ WHERE NOT encerrada AND assinatura IS NOT NULL AND id>$1
+ AND (proxima IS NULL OR proxima<=now() OR estado NOT IN ('active','trialing'))
+ ORDER BY id LIMIT 5`,
+      [apos],
+    )
+  ).rows;
+  const resultados = await Promise.allSettled(
+    planos.map((p) => conferir(db, c, p.assinatura)),
+  );
+  return {
+    cursor: planos.length === 5 ? planos.at(-1).id : null,
+    falhas: resultados.filter((r) => r.status === "rejected").length,
+  };
+}
 async function sync(db: Pool, s: Stripe.Subscription, live: boolean) {
   const schema = billingSchema(live);
   if (s.livemode !== live || !s.metadata.adesao) return;
@@ -87,7 +134,7 @@ async function sync(db: Pool, s: Stripe.Subscription, live: boolean) {
     [
       s.metadata.adesao,
       s.id,
-      s.status,
+      estadoAssinatura(s),
       ended ? null : s.items.data[0].current_period_end,
       ended,
     ],
@@ -129,8 +176,17 @@ export function webhookStripe(app: Express, db: Pool) {
         ].includes(event.type)
       ) {
         const obj = event.data.object as Stripe.Subscription;
-        if (obj.metadata?.adesao)
-          await sync(db, await c.stripe.subscriptions.retrieve(obj.id), c.live);
+        if (obj.metadata?.adesao) await conferir(db, c, obj.id);
+      } else if (
+        event.type === "invoice.payment_failed" ||
+        event.type === "invoice.paid" ||
+        event.type === "invoice.payment_action_required"
+      ) {
+        const f = event.data.object;
+        const sub =
+          f.parent?.subscription_details?.subscription ??
+          (f as { subscription?: string }).subscription;
+        if (sub) await conferir(db, c, typeof sub === "string" ? sub : sub.id);
       }
       res.sendStatus(200);
     } catch {
@@ -138,7 +194,7 @@ export function webhookStripe(app: Express, db: Pool) {
     }
   });
 }
-export function registrarStripe(app: Express, db: Pool, gravar:GravarDjen) {
+export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
   async function handle(req: Request, res: Response) {
     const a = currentActor(),
       c = config();
@@ -290,7 +346,19 @@ export function registrarStripe(app: Express, db: Pool, gravar:GravarDjen) {
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
       if (!admin && acao === "atualizar-djen") {
-        return res.json(await atualizarCliente(db,a.uid,z.coerce.number().int().safe().positive().parse(req.body.processo),gravar));
+        const ok = await db.query(
+          `SELECT 1 FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND assinatura IS NOT NULL AND proxima>now() AND estado IN ('active','trialing')`,
+          [u.id],
+        );
+        if (!ok.rowCount) return res.json({ estado: "bloqueado" });
+        return res.json(
+          await atualizarCliente(
+            db,
+            a.uid,
+            z.coerce.number().int().safe().positive().parse(req.body.processo),
+            gravar,
+          ),
+        );
       }
       if (acao === "consultar-pagamento") {
         const resultado = await consultarPagamento(
@@ -339,7 +407,7 @@ export function registrarStripe(app: Express, db: Pool, gravar:GravarDjen) {
       ) {
         const ativo = (
           await db.query(
-            `SELECT assinatura FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND estado IN ('active','trialing')`,
+            `SELECT assinatura FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND proxima>now() AND estado IN ('active','trialing')`,
             [u.id],
           )
         ).rows[0];
@@ -412,6 +480,33 @@ export function registrarStripe(app: Express, db: Pool, gravar:GravarDjen) {
         )
       ).rows[0];
       if (!row) return res.sendStatus(404);
+      if (
+        !admin &&
+        row.assinatura &&
+        (acao === "verificar-plano" || acao === "regularizar")
+      ) {
+        const sub = await conferir(db, c, row.assinatura);
+        if (sub.metadata.adesao !== row.id || sub.livemode !== c.live)
+          return res.sendStatus(409);
+        const f = sub.latest_invoice;
+        if (
+          acao === "regularizar" &&
+          f &&
+          typeof f !== "string" &&
+          f.status === "open" &&
+          f.hosted_invoice_url &&
+          estadoAssinatura(sub) !== "trialing"
+        )
+          return res.json({ url: f.hosted_invoice_url });
+        return res.json({
+          aviso:
+            estadoAssinatura(sub) === "active"
+              ? "Pagamento confirmado."
+              : acao === "verificar-plano"
+                ? "Pagamento ainda não confirmado."
+                : "Não há fatura aberta para pagamento neste momento. Se a pendência continuar, entre em contato com o atendimento.",
+        });
+      }
       if (acao === "cancelar") {
         if (row.assinatura)
           await sync(
