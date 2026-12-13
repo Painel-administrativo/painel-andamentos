@@ -20,6 +20,7 @@ await db.exec(fs.readFileSync("scripts/djen-cliente.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/remover-servico.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/entrega-documento.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/anexo-cliente.sql","utf8"));
 const [a, b] = (await db.query("select * from painel_usuarios")).rows;
 const add = async (u) =>
   (
@@ -102,6 +103,8 @@ const stripe = {
     retrieve: async () => pi,
   },
 };
+const {anexarPedido,documentoPedido}=await import("../server/entrega.ts");
+const anexo={nome:"Base.pdf",base64:Buffer.from("%PDF-1.7\n%%EOF").toString("base64")};
 const args = {
   id: crypto.randomUUID(),
   servico: info.servicos[0].id,
@@ -117,6 +120,7 @@ await assert.rejects(buy({...args,observacao:"descrição desatualizada"}), /ped
 await assert.rejects(buy({...args,parcelas:2}));
 await assert.rejects(buy({ ...args, valor: 4999 }), /pedido/);
 await assert.rejects(buy({ ...args, processo: other }), /pedido/);
+await assert.rejects(buy({...args,documento:{nome:"falso.pdf",base64:"AAAA"}}),/anexo/);
 assert.equal(created, 0);
 assert.equal((await buy(args)).pedido, args.id);
 await buy({ ...args, id: crypto.randomUUID() });
@@ -162,6 +166,7 @@ await db.exec(fs.readFileSync("scripts/stripe-live.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/remover-servico.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/entrega-documento.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/anexo-cliente.sql","utf8"));
 const live = await painel(db, a.id, false, true);
 assert.equal(live.pedidos.length, 0);
 assert.equal(live.plano, undefined);
@@ -217,9 +222,11 @@ await prepararPedido(
   stripe,
   a.id,
   "sub",
-  { ...args, servico: live.servicos[0].id },
+  { ...args, documento:anexo,servico: live.servicos[0].id },
   true,
 );
+assert.equal(await documentoPedido(db,true,a.id,args.id,true),undefined);
+await assert.rejects(prepararPedido(db,stripe,a.id,"sub",{...args,servico:live.servicos[0].id,documento:{...anexo,nome:"Outro.pdf"}},true),/pedido/);
 const paid = { ...pi, status: "succeeded", amount_received: 5000 };
 await registrarPagamento(db, { ...paid, livemode: false }, true);
 assert.equal(
@@ -233,7 +240,7 @@ assert.equal(
 );
 await registrarPagamento(db, paid, true);
 assert.equal((await painel(db, a.id, false, true)).pedidos[0].estado, "pago");
-const {entregar,documentoPedido,validarEntrega}=await import("../server/entrega.ts");
+const {entregar,validarEntrega}=await import("../server/entrega.ts");
 const {zipSync,strToU8}=await import("fflate");
 const bytes=Buffer.from(zipSync({
   "[Content_Types].xml":strToU8('<Types>application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml</Types>'),
@@ -244,6 +251,10 @@ assert.equal(validarEntrega({id:args.id,resposta:" "}),null);
 assert.equal(validarEntrega({...entrega,documento:{...entrega.documento,nome:"minuta.pdf"}}),null);
 assert.equal(validarEntrega({...entrega,documento:{...entrega.documento,base64:"A".repeat(4194308)}}),null);
 assert.ok(validarEntrega({id:args.id,documento:{nome:"documento.pdf",base64:Buffer.from("%PDF-1.7\n%%EOF").toString("base64")}}));
+assert.equal(await anexarPedido(db,false,b.id,args.id,anexo),false);
+assert.equal(await anexarPedido(db,false,a.id,args.id,anexo),true);
+assert.equal(await anexarPedido(db,false,a.id,args.id,anexo),false);
+assert.equal(await documentoPedido(db,true,b.id,args.id,true),undefined);
 assert.equal(await entregar(db,true,b.id,entrega),409);
 assert.equal(await entregar(db,true,a.id,entrega),200);
 assert.equal(await entregar(db,true,a.id,{id:args.id,resposta:"substituir"}),409);
@@ -251,6 +262,9 @@ assert.equal(await documentoPedido(db,true,b.id,args.id),undefined);
 assert.equal(await documentoPedido(db,false,a.id,args.id),undefined);
 assert.deepEqual(Buffer.from((await documentoPedido(db,true,a.id,args.id)).arquivo),bytes);
 const recebido=(await painel(db,a.id,false,true)).pedidos[0];
+assert.equal(recebido.anexo_nome,anexo.nome);
+assert.equal(recebido.anexo,undefined);
+assert.equal(Buffer.from((await documentoPedido(db,true,a.id,args.id,true)).arquivo).toString("base64"),anexo.base64);
 assert.equal(recebido.arquivo_nome,entrega.documento.nome);
 assert.equal(recebido.arquivo_bytes,bytes.length);
 assert.equal(recebido.arquivo,undefined);
