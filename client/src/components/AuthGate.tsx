@@ -127,10 +127,10 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   if (loading) return <main className="min-h-screen grid place-items-center text-muted-foreground" role="status">Conferindo acesso…</main>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
-    {children}
     <Empresa />
+    {children}
   </AuthContext.Provider>;
-  return <div className="flex min-h-screen flex-col"><main className="flex-1 grid place-items-center bg-background text-foreground p-5">
+  return <div className="flex min-h-screen flex-col"><Empresa /><main className="flex-1 grid place-items-center bg-background text-foreground p-5">
     <section className="w-full max-w-md rounded-xl border bg-card p-7 shadow-sm space-y-6">
       <div className="flex gap-3 items-center text-primary"><Logo /><h1 className="text-xl font-semibold">Painel de Andamentos</h1></div>
       <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesse o PRAZZO</h2>
@@ -156,5 +156,5 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       {error && <p className="text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
       <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>
     </section>
-  </main><Empresa /></div>;
+  </main></div>;
 }
