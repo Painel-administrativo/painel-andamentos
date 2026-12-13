@@ -1,7 +1,8 @@
 name: Consulta diária DJEN
 on:
   schedule:
-    # 08:00 UTC = 05:00 America/Sao_Paulo. GitHub pode atrasar execuções.
+    # 06, 07 e 08 UTC = 03, 04 e 05h America/Sao_Paulo. GitHub pode atrasar execuções.
+    - cron: '0 6,7 * * *'
     - cron: '0 8 * * *'
   workflow_dispatch:
 permissions:
@@ -18,7 +19,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Consultar todos os processos cadastrados
+      - name: Consultar clientes com processos pendentes
         env:
+          CARTEIRA: clientes
+          AUTH_AUTOMATION_TOKEN: ${{ secrets.AUTH_AUTOMATION_TOKEN }}
+        run: python scripts/consultar-djen-diario.py
+      - name: Consultar carteira administrativa às 5h
+        if: ${{ !cancelled() && github.event.schedule != '0 6,7 * * *' }}
+        env:
+          CARTEIRA: admin
           AUTH_AUTOMATION_TOKEN: ${{ secrets.AUTH_AUTOMATION_TOKEN }}
         run: python scripts/consultar-djen-diario.py

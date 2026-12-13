@@ -47,6 +47,10 @@ type Processo = {
   numero: string;
   apelido: string;
   djen_pausado: boolean;
+  ultima_publicacao?: string;
+  tentativa?: string;
+  falhou?: boolean;
+  sucesso?: string;
 };
 type Dados = {
   ativo: boolean;
@@ -314,6 +318,65 @@ export function StripePortal({
       r.state.data?.plano?.estado === "pendente" ? 8000 : 30000,
   });
   const live = q.data?.live === true;
+  const [andamento, informar] = useState("");
+  const parar = useRef(false);
+  const diario = useMutation({
+    mutationFn: async (lista: Processo[]) => {
+      parar.current = false;
+      let novas = 0,
+        erros = 0,
+        aguardando = 0,
+        feitos = 0;
+      for (const p of lista) {
+        if (parar.current) break;
+        informar("Consultando DJEN · " + (feitos + 1) + " de " + lista.length);
+        try {
+          const r = await post(api, {
+            acao: "atualizar-djen",
+            processo: p.id,
+            live,
+          });
+          if (r.estado === "ok") novas += r.novas;
+          else if (r.estado === "aguarde") aguardando++;
+          else erros++;
+        } catch {
+          erros++;
+        }
+        feitos++;
+        if (feitos < lista.length && !parar.current)
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+      await Promise.all([
+        q.refetch(),
+        queryClient.invalidateQueries({ queryKey: ["diario"] }),
+      ]);
+      if (lista.length === 1) {
+        if (aguardando)
+          return "Aguarde um minuto entre consultas do mesmo processo.";
+        if (erros)
+          return "Consulta inconclusiva. Confira o processo e tente novamente.";
+        D(String(lista[0].id));
+        return novas
+          ? "Novas publicações encontradas · " + novas
+          : "Consulta concluída sem novas publicações.";
+      }
+      return (
+        (feitos < lista.length ? "Interrompida. " : "") +
+        "Consultas concluídas · " +
+        (feitos - erros - aguardando) +
+        " de " +
+        lista.length +
+        " · Novas publicações · " +
+        novas +
+        " · Falhas · " +
+        erros +
+        " · Consultados há menos de um minuto · " +
+        aguardando
+      );
+    },
+    onSuccess: (mensagem) => informar(mensagem),
+    onError: () => informar("Consulta inconclusiva. Tente novamente."),
+  });
   const m = useMutation({
     mutationFn: async (body: Record<string, unknown>) => {
       const r = await post(url, { live, ...body });
@@ -377,6 +440,8 @@ export function StripePortal({
     );
   const { plano: r, primeira, processos, servicos, pedidos } = q.data;
   const ativo = r && ["active", "trialing"].includes(r.estado);
+  const monitorados = processos.filter((p) => !p.djen_pausado);
+  const falhas = monitorados.filter((p) => p.falhou);
   const lista = processos.filter(
     (p) =>
       (p.apelido || "").toLowerCase().includes(busca.toLowerCase()) ||
@@ -617,10 +682,52 @@ export function StripePortal({
                   </Button>
                 </form>
               )}
-            <p className="text-xs text-muted-foreground">
-              Os processos ativos entram na próxima consulta diária. Pausar
-              mantém o histórico.
-            </p>
+            {ativo && monitorados.length > 0 && (
+              <div className="bg-card border rounded-xl p-4 space-y-3 text-sm">
+                <p className="font-medium">Publicações do DJEN</p>
+                <p className="text-muted-foreground">
+                  Consulta diária às 3h, com novas tentativas às 4h e às 5h para
+                  processos pendentes (horário de Brasília). A consulta
+                  automática funciona com o painel fechado.
+                </p>
+                <div className="flex flex-wrap gap-2 items-center">
+                  {diario.isPending ? (
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        parar.current = true;
+                        informar("Parando após a consulta em andamento…");
+                      }}
+                    >
+                      Interromper
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        onClick={() => diario.mutate(monitorados)}
+                      >
+                        Atualizar carteira · {monitorados.length}
+                      </Button>
+                      {!!falhas.length && (
+                        <Button
+                          variant="outline"
+                          onClick={() => diario.mutate(falhas)}
+                        >
+                          Repetir falhas · {falhas.length}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                </div>
+                {andamento && <p role="status">{andamento}</p>}
+                {diario.isPending && (
+                  <p>
+                    Mantenha esta página aberta durante a atualização manual.
+                  </p>
+                )}
+              </div>
+            )}
             <div className="space-y-3">
               {!lista.length && (
                 <p className="p-6 text-center text-sm text-muted-foreground">
@@ -656,6 +763,34 @@ export function StripePortal({
                           : "Sem plano ativo"}
                     </span>
                   </div>
+                  <div className="text-sm space-y-1">
+                    {p.ultima_publicacao && (
+                      <p className="font-medium">
+                        Publicação mais recente · {p.ultima_publicacao}
+                      </p>
+                    )}
+                    {ativo && !p.djen_pausado && (
+                      <p
+                        className={
+                          p.falhou
+                            ? "text-destructive"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {p.tentativa
+                          ? (p.falhou
+                              ? "Consulta inconclusiva"
+                              : "DJEN consultado") +
+                            " · " +
+                            new Date(p.tentativa).toLocaleString("pt-BR", {
+                              timeZone: "America/Sao_Paulo",
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })
+                          : "Aguardando consulta do DJEN"}
+                      </p>
+                    )}
+                  </div>
                   <div className="flex gap-2 flex-wrap">
                     <Button
                       size="sm"
@@ -666,6 +801,20 @@ export function StripePortal({
                     >
                       <Newspaper size={15} className="mr-2" /> Publicações DJEN
                     </Button>
+                    {ativo && !p.djen_pausado && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={diario.isPending}
+                        onClick={() => diario.mutate([p])}
+                      >
+                        {diario.isPending &&
+                        diario.variables?.length === 1 &&
+                        diario.variables[0].id === p.id
+                          ? "Consultando…"
+                          : "Atualizar DJEN"}
+                      </Button>
+                    )}
                     {ativo && (
                       <>
                         <Button
@@ -714,6 +863,12 @@ export function StripePortal({
                       </>
                     )}
                   </div>
+                  {diario.variables?.length === 1 &&
+                    diario.variables[0].id === p.id && (
+                      <p role="status" className="text-sm">
+                        {andamento}
+                      </p>
+                    )}
                   {aberto === String(p.id) && <Diario id={String(p.id)} />}
                 </article>
               ))}

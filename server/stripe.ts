@@ -1,3 +1,4 @@
+import {atualizarCliente,type GravarDjen} from "./djen-cliente";
 import {
   painel,
   billingSchema,
@@ -137,7 +138,7 @@ export function webhookStripe(app: Express, db: Pool) {
     }
   });
 }
-export function registrarStripe(app: Express, db: Pool) {
+export function registrarStripe(app: Express, db: Pool, gravar:GravarDjen) {
   async function handle(req: Request, res: Response) {
     const a = currentActor(),
       c = config();
@@ -288,6 +289,9 @@ export function registrarStripe(app: Express, db: Pool) {
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
+      if (!admin && acao === "atualizar-djen") {
+        return res.json(await atualizarCliente(db,a.uid,z.coerce.number().int().safe().positive().parse(req.body.processo),gravar));
+      }
       if (acao === "consultar-pagamento") {
         const resultado = await consultarPagamento(
           db,

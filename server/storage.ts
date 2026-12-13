@@ -187,7 +187,8 @@ export interface IStorage {
   // Fase 2 — Publicações DJEN
   inserirPublicacoes(
     processoId: number,
-    items: DjenItem[]
+    items: DjenItem[],
+    destino?: Pool
   ): Promise<{ inseridas: number; ignoradas: number }>;
   listarPublicacoesPorProcesso(processoId: number): Promise<Publicacao[]>;
   listarPublicacoesRecentes(desdeIso: string): Promise<Publicacao[]>;
@@ -354,7 +355,8 @@ export class PgStorage implements IStorage {
   // ============================================================
   async inserirPublicacoes(
     processoId: number,
-    items: DjenItem[]
+    items: DjenItem[],
+    destino: Pool = pool
   ): Promise<{ inseridas: number; ignoradas: number }> {
     let inseridas = 0;
     let ignoradas = 0;
@@ -368,7 +370,7 @@ export class PgStorage implements IStorage {
         ignoradas++;
         continue;
       }
-      const { rowCount } = await pool.query(
+      const { rowCount } = await destino.query(
         `INSERT INTO publicacoes (
            processo_id, hash, data_disponibilizacao,
            tipo_comunicacao, tipo_documento, nome_orgao, nome_classe,
