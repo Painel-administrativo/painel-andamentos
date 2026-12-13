@@ -1,3 +1,4 @@
+import { formatarWhatsApp, whatsappPerfil } from "@shared/contatos";
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -12,8 +13,8 @@ import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { Cake, ContactRound, Send } from "lucide-react";
 
-type Dados = { cpf: string; oab: string; nascimento: string };
-export const vazio: Dados = { cpf: "", oab: "", nascimento: "" };
+type Dados = { whatsapp: string; cpf: string; oab: string; nascimento: string };
+export const vazio: Dados = { whatsapp: "", cpf: "", oab: "", nascimento: "" };
 function formatar(cpf: string) {
   return cpf
     .replace(/^(\d{3})(\d)/, "$1.$2")
@@ -64,8 +65,19 @@ export function Campos({
           }
         />
       </label>
+      <label className="sm:col-span-2">
+        WhatsApp com DDD
+        <Input type="tel" autoComplete="tel" maxLength={50}
+          placeholder="(21) 99999-9999" value={dados.whatsapp}
+          onChange={e=>mudar({...dados,whatsapp:e.target.value})}
+          onBlur={e=>{
+            const n=whatsappPerfil(e.target.value);
+            if(n) mudar({...dados,whatsapp:formatarWhatsApp(n)});
+          }}
+        />
+      </label>
       <p className="text-xs text-muted-foreground sm:col-span-2">
-        CPF, OAB e nascimento são opcionais. A administração pode consultar
+        CPF, OAB, nascimento e WhatsApp são opcionais. A administração pode consultar
         esses dados e usar o aniversário para enviar felicitações pelo chat.
       </p>
     </div>
@@ -83,6 +95,7 @@ function Editar({
 }) {
   const [nome, nomear] = useState(inicial.nome);
   const [dados, mudar] = useState<Dados>({
+    whatsapp: formatarWhatsApp(inicial.whatsapp),
     cpf: inicial.cpf,
     oab: inicial.oab,
     nascimento: inicial.nascimento,

@@ -48,8 +48,8 @@ export function registrarUsuarios(app:Express,db:Pool){
   const client=await db.connect();try{
    await client.query('BEGIN');
    const r=await client.query("INSERT INTO public.painel_usuarios(email,nome,papel,ativo) VALUES($1,$2,'usuario',true) RETURNING id",[v.data.email,v.data.nome]);
-   const {nascimento,cpf,oab}=v.data;
-   if(nascimento||cpf||oab)await client.query("INSERT INTO public.painel_perfis(cliente_id,nascimento,cpf,oab) VALUES($1,$2,$3,$4)",[r.rows[0].id,nascimento||null,cpf||null,oab||null]);
+   const {nascimento,cpf,oab,whatsapp}=v.data;
+   if(nascimento||cpf||oab||whatsapp)await client.query("INSERT INTO public.painel_perfis(cliente_id,nascimento,cpf,oab,whatsapp) VALUES($1,$2,$3,$4,$5)",[r.rows[0].id,nascimento||null,cpf||null,oab||null,whatsapp||null]);
    await client.query("INSERT INTO public.painel_usuario_auditoria(ator,email,acao) VALUES($1,$2,'autorizar')",[currentActor()!.uid,v.data.email]);
    await client.query('COMMIT');res.status(201).json(r.rows[0]);
   }catch(e:any){await client.query('ROLLBACK');res.status(e?.code==='23505'?409:503).json({error:e?.code==='23505'?'Este e-mail já está cadastrado. Use a lista para liberar ou bloquear.':'Não foi possível autorizar o usuário.'});}finally{client.release();}
