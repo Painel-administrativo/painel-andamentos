@@ -1,3 +1,4 @@
+import {registrarChat} from "./chat";
 import {registrarPublicacoesCliente} from "./publicacoes-cliente";
 import {janelaDjen,pendentesDjen,resultadoDjen} from './djen-cliente';
 import {registrarStripe,webhookStripe,verificarRenovacoes} from './stripe';
@@ -132,6 +133,7 @@ export async function registerRoutes(
    if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Esta operação não está disponível para sua conta.'});return;}
    next();
   });
+  registrarChat(app,systemPool);
   registrarPublicacoesCliente(app,systemPool);
   registrarStripe(app,systemPool,(id,items)=>storage.inserirPublicacoes(id,items,systemPool));
   registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
