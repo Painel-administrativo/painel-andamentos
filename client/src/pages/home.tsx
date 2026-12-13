@@ -10,7 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTheme } from "@/lib/theme";
-import { Logo } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { LogoutButton } from "@/components/AuthGate";
 import { ProcessoDialog } from "@/components/ProcessoDialog";
 import { BulkAddDialog } from "@/components/BulkAddDialog";
@@ -49,6 +49,15 @@ import {
   Inbox,
   Copy,
   Mail,
+  LayoutDashboard,
+  Briefcase,
+  Newspaper,
+  History,
+  CalendarDays,
+  BarChart3,
+  Users,
+  UserCog,
+  ShieldCheck,
 } from "lucide-react";
 import {
   formatarCNJ,
@@ -372,22 +381,24 @@ export default function Home() {
   const semProcessos = !isLoading && !erroProcessos && processos.length === 0;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen app-backdrop text-foreground">
       {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 text-primary">
-            <Logo />
+      <header className="sticky top-0 z-20 border-b border-border/70 bg-background/75 backdrop-blur-xl supports-[backdrop-filter]:bg-background/60">
+        <div className="mx-auto max-w-[1280px] px-4 sm:px-6 min-h-16 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <BrandMark size={38} />
             <div className="leading-tight">
-              <h1 className="text-sm font-semibold text-foreground">Painel de Andamentos</h1>
+              <h1 className="text-base font-bold tracking-tight text-foreground">
+                Painel de Andamentos
+              </h1>
               <p className="text-xs text-muted-foreground hidden sm:block">
                 Acompanhamento processual · TJRJ, TRF2, TRT1, TJSP e TJRS
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {isAdmin && <Button asChild size="sm" data-testid="minha-area">
-              <a href="#/minha-area">Minha área</a>
+            {isAdmin && <Button asChild size="sm" variant="secondary" data-testid="minha-area">
+              <a href="#/minha-area"><ShieldCheck className="h-4 w-4" /> Minha área</a>
             </Button>}
             <LogoutButton />
             <Button
@@ -396,6 +407,7 @@ export default function Home() {
               onClick={toggle}
               aria-label="Alternar tema"
               data-testid="button-tema"
+              className="rounded-full"
             >
               {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </Button>
@@ -405,30 +417,43 @@ export default function Home() {
 
       <main className="mx-auto max-w-[1280px] px-4 sm:px-6 py-6">
         {/* Barra de controle */}
-        <div className="flex flex-col gap-3 mb-5">
+        <div className="flex flex-col gap-3 mb-6">
           <Tabs className="min-w-0 w-full" value={aba} onValueChange={(v) => setAba(v as any)}>
-            <TabsList className="h-auto min-h-10 w-full grid grid-cols-2 gap-1 sm:grid-cols-4 lg:grid-cols-8">
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="painel" data-testid="tab-painel">
-                Painel de andamentos
+            <TabsList className="nav-pills h-auto justify-start text-muted-foreground">
+              <TabsTrigger className="nav-pill" value="painel" data-testid="tab-painel">
+                <LayoutDashboard className="h-4 w-4" /> Painel de andamentos
               </TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="processos" data-testid="tab-processos">
-                Meus processos
+              <TabsTrigger className="nav-pill" value="processos" data-testid="tab-processos">
+                <Briefcase className="h-4 w-4" /> Meus processos
                 {processos.length > 0 && (
-                  <span className="ml-1.5 text-xs text-muted-foreground">({processos.length})</span>
+                  <span className="nav-pill-count text-xs tabular-nums text-muted-foreground">{processos.length}</span>
                 )}
               </TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="publicacoes" data-testid="tab-publicacoes">
-                Publicações
+              <TabsTrigger className="nav-pill" value="publicacoes" data-testid="tab-publicacoes">
+                <Newspaper className="h-4 w-4" /> Publicações
                 <BadgeNaoLidas />
               </TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="logs" data-testid="tab-logs">Histórico DJEN</TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="calendario">Calendário e suspensões</TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="relatorios">Relatórios</TabsTrigger>
-              <TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="contatos">Contatos</TabsTrigger>{isAdmin&&<TabsTrigger className="min-w-0 whitespace-normal px-2 text-xs sm:text-sm" value="usuarios">Usuários</TabsTrigger>}
+              <TabsTrigger className="nav-pill" value="logs" data-testid="tab-logs">
+                <History className="h-4 w-4" /> Histórico DJEN
+              </TabsTrigger>
+              <TabsTrigger className="nav-pill" value="calendario">
+                <CalendarDays className="h-4 w-4" /> Calendário e suspensões
+              </TabsTrigger>
+              <TabsTrigger className="nav-pill" value="relatorios">
+                <BarChart3 className="h-4 w-4" /> Relatórios
+              </TabsTrigger>
+              <TabsTrigger className="nav-pill" value="contatos">
+                <Users className="h-4 w-4" /> Contatos
+              </TabsTrigger>
+              {isAdmin && (
+                <TabsTrigger className="nav-pill" value="usuarios">
+                  <UserCog className="h-4 w-4" /> Usuários
+                </TabsTrigger>
+              )}
             </TabsList>
           </Tabs>
 
-          <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "flex flex-wrap items-center gap-2"}>
+          <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "toolbar-surface flex flex-wrap items-center gap-2"}>
             <Button
               variant="outline"
               size="sm"
@@ -448,7 +473,7 @@ export default function Home() {
             >
               <Plus className="h-4 w-4 mr-1.5" /> Adicionar
             </Button>
-            <div className="flex items-center gap-3 pl-2 border-l ml-1">
+            <div className="flex flex-wrap items-center gap-3 px-3 sm:border-l sm:ml-1">
               <label
                 htmlFor="chk-so-pendentes"
                 className="flex items-center gap-1.5 text-sm text-muted-foreground cursor-pointer select-none"
@@ -492,6 +517,7 @@ export default function Home() {
                 (so2oGrau && total2oGrau === 0)))
               }
               data-testid="button-atualizar"
+              className="sm:ml-auto shadow-sm"
             >
               <RefreshCw className={`h-4 w-4 mr-1.5 ${atualizando ? "animate-spin" : ""}`} />
               {lotes.pendente ? "Retomar atualização" : soPendentes
@@ -505,7 +531,7 @@ export default function Home() {
             {!atualizando&&!lotes.pendente&&!!lotes.plano?.falhas.length&&<Button size="sm" variant="outline" onClick={()=>lotes.executar(lotes.plano!.falhas,"falhas")}>Reconsultar erros ({lotes.plano.falhas.length})</Button>}
           </div>
         </div>
-        {lotes.plano&&<div className="mb-4 rounded border p-3 text-sm" role="status" aria-live="polite">
+        {lotes.plano&&<div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm" role="status" aria-live="polite">
           <p>{atualizando?"Atualizando em lotes de até 3 processos":lotes.pendente?"Atualização pausada — retome neste navegador":lotes.plano.erro?"Consulta encerrada com falhas — confira os erros":"Consulta encerrada"} · {resumoLotes(lotes.plano)}</p>
           <p className="text-muted-foreground">Seleção fixada no início ({lotes.plano.modo}). Mantenha a página aberta durante a consulta. Os resultados de cada lote são gravados; pausar ou encerrar não os apaga.</p>
         </div>}
@@ -528,20 +554,20 @@ export default function Home() {
                   placeholder="Buscar por apelido, número, classe ou órgão"
                   value={busca}
                   onChange={(e) => setBusca(e.target.value)}
-                  className="pl-9"
+                  className="pl-9 h-10 rounded-lg bg-card shadow-xs"
                   data-testid="input-busca"
                 />
               </div>
-              <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+              <div className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-xs overflow-x-auto">
                 {(["Todos", "TJRJ", "TRF2", "TRT1", "TJSP", "TJRS"] as const).map((t) => (
                   <button
                     key={t}
                     onClick={() => setFiltroTribunal(t)}
                     data-testid={`filtro-tribunal-${t}`}
-                    className={`px-3 py-1 text-sm rounded transition-colors ${
+                    className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${
                       filtroTribunal === t
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover-elevate"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted"
                     }`}
                   >
                     {t}
@@ -572,9 +598,9 @@ export default function Home() {
               </div>
             </div>
 
-            <label className="mb-3 flex items-center gap-2 text-sm">
+            <label className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
               Ordenar por
-              <select className="rounded-md border bg-background px-2 py-1" value={ordenacao} onChange={e => {
+              <select className="rounded-lg border bg-card px-2.5 py-1.5 shadow-xs focus:outline-none focus:ring-2 focus:ring-ring/40" value={ordenacao} onChange={e => {
                 setOrdenacao(e.target.value === "alfabetica" ? "alfabetica" : "andamentos");
                 setOrdemCongelada(null);
               }}>
@@ -620,13 +646,14 @@ export default function Home() {
             {isLoading ? (
               <TabelaSkeleton />
             ) : erroProcessos && processos.length === 0 ? null : filtrados.length === 0 ? (
-              <div className="rounded-lg border border-border p-10 text-center text-sm text-muted-foreground">
+              <div className="rounded-xl border border-dashed border-border bg-card/60 p-12 text-center text-sm text-muted-foreground">
+                <Search className="mx-auto mb-3 h-6 w-6 opacity-60" />
                 Nenhum processo corresponde aos filtros.
               </div>
             ) : (
-              <div className="rounded-lg border border-border overflow-hidden bg-card">
+              <div className="rounded-xl border border-border overflow-hidden bg-card shadow-sm">
                 {/* Cabeçalho da tabela (desktop) */}
-                <div className="hidden lg:grid grid-cols-[minmax(0,2.5fr)_88px_minmax(0,1.6fr)_minmax(0,2fr)_128px_40px] gap-3 px-4 py-2.5 border-b border-border bg-muted/40 text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                <div className="hidden lg:grid grid-cols-[minmax(0,2.5fr)_88px_minmax(0,1.6fr)_minmax(0,2fr)_128px_40px] gap-3 px-4 py-3 border-b border-border bg-muted/50 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
                   <span>Processo</span>
                   <span>Tribunal</span>
                   <span>Classe</span>
@@ -725,9 +752,16 @@ function LinhaProcesso({
   const segundoGrau = p._status === "2o_grau";
 
   return (
-    <li className="text-sm" data-testid={`row-processo-${p.id}`}>
+    <li
+      className={`relative text-sm transition-colors ${expandido ? "bg-muted/30" : ""} ${
+        p._naoLido && !naoEncontrado && !erro && !segundoGrau
+          ? "before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:bg-primary"
+          : ""
+      }`}
+      data-testid={`row-processo-${p.id}`}
+    >
       <div
-        className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.5fr)_88px_minmax(0,1.6fr)_minmax(0,2fr)_128px_40px] gap-x-3 gap-y-1 px-4 py-3 hover-elevate cursor-pointer items-center"
+        className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.5fr)_88px_minmax(0,1.6fr)_minmax(0,2fr)_128px_40px] gap-x-3 gap-y-1 px-4 py-3.5 hover:bg-muted/50 transition-colors cursor-pointer items-center"
         onClick={() => {
           // Ao expandir um processo não lido, marca como lido automaticamente
           if (!expandido && p._naoLido) {
@@ -742,9 +776,9 @@ function LinhaProcesso({
             <ChevronRight
               className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${expandido ? "rotate-90" : ""}`}
             />
-            <span className="font-medium text-foreground truncate">{titulo}</span>
+            <span className={`text-foreground truncate ${p._naoLido ? "font-semibold" : "font-medium"}`}>{titulo}</span>
             {p._naoLido && !naoEncontrado && !erro && !segundoGrau && (
-              <Badge className="bg-primary text-primary-foreground shrink-0" data-testid={`badge-nao-lido-${p.id}`}>
+              <Badge className="bg-primary text-primary-foreground shrink-0 rounded-full" data-testid={`badge-nao-lido-${p.id}`}>
                 Não lido
               </Badge>
             )}
@@ -797,7 +831,7 @@ function LinhaProcesso({
 
         {/* Tribunal */}
         <div className="ml-6 lg:ml-0">
-          <Badge variant="secondary">{p.tribunal}</Badge>
+          <Badge variant="secondary" className="rounded-md font-semibold tracking-wide">{p.tribunal}</Badge>
         </div>
 
         {/* Classe */}
@@ -883,7 +917,7 @@ function LinhaProcesso({
       {/* Expandido */}
       {expandido && (
         <div className="px-4 pb-5 pt-1 bg-muted/30 border-t border-border" data-testid={`detalhe-${p.id}`}>
-          <div className="grid sm:grid-cols-2 gap-x-8 gap-y-2 mb-4 pl-6 pt-3 text-sm">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-3 mb-4 ml-6 mt-3 rounded-xl border bg-card p-4 text-sm shadow-xs">
             <InfoItem label="Número CNJ" value={formatarCNJ(p.numero)} mono />
             <InfoItem label="Órgão julgador" value={p._orgao || "—"} />
             <InfoItem label="Classe" value={p._classe || "—"} />
@@ -1118,24 +1152,24 @@ function LinhaProcesso({
 function InfoItem({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
   return (
     <div>
-      <span className="text-xs uppercase tracking-wide text-muted-foreground">{label}</span>
-      <p className={`text-foreground ${mono ? "font-mono text-sm" : ""}`}>{value}</p>
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</span>
+      <p className={`mt-0.5 text-foreground ${mono ? "font-mono text-sm" : "font-medium"}`}>{value}</p>
     </div>
   );
 }
 
 function EmptyState({ onAdd, onBulk }: { onAdd: () => void; onBulk: () => void }) {
   return (
-    <div className="rounded-lg border border-dashed border-border py-16 px-6 text-center" data-testid="empty-state">
-      <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <Inbox className="h-6 w-6" />
+    <div className="rounded-2xl border border-dashed border-border bg-card/70 py-20 px-6 text-center shadow-sm" data-testid="empty-state">
+      <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-primary ring-8 ring-accent/40">
+        <Inbox className="h-7 w-7" />
       </div>
-      <h2 className="text-base font-semibold text-foreground">Nenhum processo cadastrado</h2>
+      <h2 className="text-lg font-bold text-foreground">Nenhum processo cadastrado</h2>
       <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
         Cadastre seu primeiro processo ou cole a lista da sua planilha de controle. Depois clique em
         “Atualizar andamentos” para consultar o Datajud do CNJ.
       </p>
-      <div className="mt-5 flex items-center justify-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
         <Button onClick={onBulk} data-testid="button-empty-lote">
           <ClipboardPaste className="h-4 w-4 mr-1.5" /> Colar lista da planilha
         </Button>
@@ -1149,7 +1183,7 @@ function EmptyState({ onAdd, onBulk }: { onAdd: () => void; onBulk: () => void }
 
 function TabelaSkeleton() {
   return (
-    <div className="rounded-lg border border-border overflow-hidden bg-card" data-testid="skeleton">
+    <div className="rounded-xl border border-border overflow-hidden bg-card shadow-sm" data-testid="skeleton">
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex items-center gap-4 px-4 py-3.5 border-b border-border last:border-0">
           <Skeleton className="h-4 w-4 rounded-full" />
@@ -1174,7 +1208,7 @@ function BadgeNaoLidas() {
   if (n === 0) return null;
   return (
     <span
-      className="ml-1.5 rounded-full bg-primary text-primary-foreground text-[10px] font-semibold px-1.5 py-0.5 leading-none"
+      className="rounded-full bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 leading-none tabular-nums shadow-sm"
       data-testid="tab-badge-nao-lidas"
     >
       {n}

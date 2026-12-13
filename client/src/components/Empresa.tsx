@@ -13,7 +13,7 @@ export function Empresa() {
   return (
     <aside
       aria-label="Empresa responsável"
-      className="border-b bg-muted/50 px-3 py-2 text-center text-sm text-foreground"
+      className="border-b bg-card/70 px-3 py-1.5 text-center text-xs sm:text-sm text-muted-foreground backdrop-blur"
     >
       <details className="group">
         <summary className="flex flex-col items-center justify-center gap-1 lg:flex-row lg:gap-4 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
@@ -24,23 +24,23 @@ export function Empresa() {
           <span className="text-xs tabular-nums text-muted-foreground">
             CNPJ 07.994.885/0001-30
           </span>
-          <span className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-md px-3 py-1 font-medium text-primary hover:bg-muted focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
+          <span className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-full px-3 py-0.5 font-medium text-primary hover:bg-accent transition-colors focus-visible:ring-2 [&::-webkit-details-marker]:hidden">
             <Building2 size={16} aria-hidden="true" />
             Dados da empresa
             <ChevronDown
               size={16}
               aria-hidden="true"
-              className="group-open:rotate-180"
+              className="transition-transform group-open:rotate-180"
             />
           </span>
         </summary>
-        <dl className="mt-3 mx-auto max-w-xl mb-2 divide-y rounded-xl border bg-card px-5 text-left">
+        <dl className="mt-3 mx-auto max-w-xl mb-2 divide-y rounded-xl border bg-card px-5 text-left text-sm shadow-md">
           {dados.map(([nome, valor]) => (
             <div
               key={nome}
               className="grid gap-1 py-3 sm:grid-cols-[10rem_1fr]"
             >
-              <dt>{nome}</dt>
+              <dt className="text-muted-foreground">{nome}</dt>
               <dd className="font-medium text-card-foreground">{valor}</dd>
             </div>
           ))}

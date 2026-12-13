@@ -4,11 +4,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { loginInput, signupInput } from "@shared/auth-schema";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Logo } from "@/components/Logo";
+import { BrandMark } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { LockKeyhole, LogOut } from "lucide-react";
+import { Bell, CalendarClock, LockKeyhole, LogOut, Scale } from "lucide-react";
 
 type Session = {expiresAt:number;uid:string;email:string;nome:string;role:'admin'|'usuario'};
 const AuthContext = createContext<{logout:()=>Promise<void>;busy:boolean;user:Session|null}>({logout:async()=>{},busy:false,user:null});
@@ -24,9 +24,9 @@ export function LegacyEntry() {
   useEffect(() => {
     if (["andamentos-cf.pplx.app","www.prazzo.app.br","painel-andamentos-backend.vercel.app"].includes(location.hostname)) location.replace(target);
   }, [target]);
-  return <main className="min-h-screen grid place-items-center p-6 bg-background text-foreground">
-    <div className="max-w-md space-y-5 text-center">
-      <div className="flex justify-center text-primary"><Logo /></div>
+  return <main className="min-h-screen grid place-items-center p-6 app-backdrop text-foreground">
+    <div className="max-w-md space-y-5 text-center rounded-2xl border bg-card p-8 shadow-lg">
+      <div className="flex justify-center"><BrandMark size={52} /></div>
       <h1 className="text-xl font-semibold">Painel de Andamentos</h1>
       <p className="text-muted-foreground">O painel agora tem acesso protegido. Seus processos continuam no aplicativo.</p>
       <Button asChild><a href={target} target="_blank" rel="noopener noreferrer">Abrir painel com login</a></Button>
@@ -124,25 +124,44 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     catch { setError("Não foi possível sair. Tente novamente antes de deixar o dispositivo."); }
     finally { setBusy(false); }
   }
-  if (loading) return <main className="min-h-screen grid place-items-center text-muted-foreground" role="status">Conferindo acesso…</main>;
+  if (loading) return <main className="min-h-screen grid place-items-center app-backdrop text-muted-foreground" role="status">
+    <div className="flex flex-col items-center gap-4">
+      <span className="animate-pulse"><BrandMark size={48} /></span>
+      <span className="text-sm">Conferindo acesso…</span>
+    </div>
+  </main>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
     <Empresa />
     {children}
   </AuthContext.Provider>;
-  return <div className="flex min-h-screen flex-col"><Empresa /><main className="flex-1 grid place-items-center bg-background text-foreground p-5">
-    <section className="w-full max-w-md rounded-xl border bg-card p-7 shadow-sm space-y-6">
-      <div className="flex gap-3 items-center text-primary"><Logo /><h1 className="text-xl font-semibold">Painel de Andamentos</h1></div>
-      <div><h2 className="text-lg font-semibold flex gap-2 items-center"><LockKeyhole className="h-5 w-5" /> Acesse o PRAZZO</h2>
+  return <div className="flex min-h-screen flex-col"><Empresa /><main className="flex-1 grid place-items-center app-backdrop text-foreground p-5 sm:p-8">
+    <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)]">
+    <div className="hidden lg:block space-y-8 pr-6">
+      <div className="flex items-center gap-3"><BrandMark size={48} /><div>
+        <p className="text-2xl font-extrabold tracking-tight">PRAZZO</p>
+        <p className="text-sm text-muted-foreground">Painel de Andamentos</p></div></div>
+      <h2 className="text-4xl font-extrabold leading-tight tracking-tight text-balance">
+        Seus processos, publicações e prazos <span className="bg-gradient-to-r from-primary to-blue-600 bg-clip-text text-transparent dark:to-blue-400">em um só lugar.</span>
+      </h2>
+      <ul className="space-y-4 text-muted-foreground">
+        {([[Scale,"Andamentos consultados no Datajud do CNJ, com atualização diária"],[Bell,"Publicações do DJEN destacadas assim que saem"],[CalendarClock,"Calendário forense e suspensões para não perder prazos"]] as const).map(([Icone,texto])=>
+          <li key={texto} className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent text-primary"><Icone className="h-[18px] w-[18px]" /></span><span className="pt-1.5">{texto}</span></li>)}
+      </ul>
+    </div>
+    <section className="w-full rounded-2xl border bg-card/95 p-7 sm:p-8 shadow-xl backdrop-blur space-y-6">
+      <div className="flex gap-3 items-center lg:hidden"><BrandMark size={40} /><h1 className="text-xl font-bold tracking-tight">Painel de Andamentos</h1></div>
+      <div><h2 className="text-xl font-bold flex gap-2 items-center"><LockKeyhole className="h-5 w-5 text-primary" /> Acesse o PRAZZO</h2>
         <p className="text-sm text-muted-foreground mt-2">Crie sua conta gratuitamente com o Google ou com e-mail e senha. A assinatura é contratada separadamente.</p></div>
-      <Button className="w-full" disabled={busy} onClick={googleLogin} data-testid="button-google">Entrar ou cadastrar-se com Google</Button>
-      <div className="grid grid-cols-2 rounded-lg bg-muted p-1 gap-1" role="group" aria-label="Acesso com e-mail">
-        {[false,true].map(novo=><Button key={String(novo)} type="button" variant={cadastro===novo?"outline":"ghost"} aria-pressed={cadastro===novo} disabled={busy}
+      <Button className="w-full min-h-11 text-[15px] shadow-sm" disabled={busy} onClick={googleLogin} data-testid="button-google"><GoogleIcon /> Entrar ou cadastrar-se com Google</Button>
+      <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou com e-mail<span className="h-px flex-1 bg-border" /></div>
+      <div className="grid grid-cols-2 rounded-xl bg-muted p-1 gap-1" role="group" aria-label="Acesso com e-mail">
+        {[false,true].map(novo=><Button key={String(novo)} type="button" variant="ghost" className={cadastro===novo?"bg-card text-foreground shadow-sm rounded-lg":"text-muted-foreground rounded-lg"} aria-pressed={cadastro===novo} disabled={busy}
           onClick={()=>{setCadastro(novo);setError("");setAviso("");setConfirmacao("");form.reset({email:form.getValues("email"),password:""});}}>
           {novo?"Criar conta":"Entrar"}
         </Button>)}
       </div>
-      {aviso&&<p role="status" className="rounded-lg border p-3 text-sm">{aviso}</p>}
+      {aviso&&<p role="status" className="rounded-xl border border-primary/25 bg-primary/5 p-3 text-sm">{aviso}</p>}
       <Form {...form}><form onSubmit={form.handleSubmit(passwordLogin)} className="space-y-4">
         <FormField control={form.control} name="email" render={({ field }) => <FormItem><FormLabel>E-mail</FormLabel><FormControl><Input {...field} type="email" autoComplete="username" data-testid="input-email" /></FormControl><FormMessage /></FormItem>} />
         <FormField control={form.control} name="password" render={({ field }) => <FormItem><FormLabel>Senha do aplicativo</FormLabel><FormControl><Input {...field} type="password" autoComplete={cadastro?"new-password":"current-password"} data-testid="input-password" /></FormControl><FormMessage /></FormItem>} />
@@ -151,10 +170,22 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <label className="block text-sm font-medium" htmlFor="confirmar-senha">Confirme a senha</label>
           <Input id="confirmar-senha" type="password" autoComplete="new-password" required value={confirmacao} onChange={e=>setConfirmacao(e.target.value)}/>
         </div>}
-        <Button className="w-full" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
+        <Button className="w-full min-h-10" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
       </form></Form>
-      {error && <p className="text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
+      {error && <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
       <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>
     </section>
+    </div>
   </main></div>;
+}
+
+function GoogleIcon() {
+  return <span className="grid h-5 w-5 place-items-center rounded-full bg-white" aria-hidden="true">
+    <svg viewBox="0 0 48 48" className="h-3.5 w-3.5">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+    </svg>
+  </span>;
 }
