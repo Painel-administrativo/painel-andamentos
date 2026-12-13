@@ -170,7 +170,15 @@ export function GestaoPortal({
         ))}
       </nav>
       <div hidden={aba !== "Pedidos"}>
-        <StripePortal key={id} cliente={id} />
+        <StripePortal
+          key={id}
+          cliente={id}
+          destinatario={
+            q.data?.cliente.nome
+              ? q.data.cliente.nome + " · " + q.data.cliente.email
+              : undefined
+          }
+        />
       </div>
       <div hidden={aba === "Pedidos"} className="space-y-4">
         <p className="text-sm font-medium">
