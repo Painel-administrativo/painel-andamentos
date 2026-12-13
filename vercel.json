@@ -20,6 +20,7 @@
     { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
   ],
   "redirects": [
+    { "source": "/", "has": [{"type":"host","value":"www.prazzo.app.br"}], "destination": "https://prazzo.app.br/", "permanent": true },
     { "source": "/:path*", "has": [{"type":"host","value":"www.prazzo.app.br"}], "destination": "https://prazzo.app.br/:path*", "permanent": true },
     { "source": "/", "has": [{"type":"host","value":"painel-andamentos-backend.vercel.app"}], "destination": "https://prazzo.app.br/", "permanent": false },
     { "source": "/api/auth/callback", "has": [{"type":"host","value":"painel-andamentos-backend.vercel.app"}], "destination": "https://prazzo.app.br/api/auth/callback", "permanent": false }
