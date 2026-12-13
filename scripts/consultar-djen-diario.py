@@ -27,11 +27,12 @@ def consultar(path, method='GET'):
 health = consultar('/api/auth/automation-health')
 if health.get('ok') is not True or health.get('scope') != 'daily-monitoring':
     sys.exit('Autenticação da automação não confirmada.')
+admin = 1 if os.environ['CARTEIRA'] == 'admin' else 0
 rodada = str(uuid.uuid4())
 cursor = 0
 offset = processos = novidades = erros = 0
 for lote in range(2000):
-    data = consultar(f'/api/publicacoes/atualizar?limite=5&offset={offset}&apos={cursor}&dias=3&rodada={rodada}', 'POST')
+    data = consultar(f'/api/publicacoes/atualizar?diaria=1&admin={admin}&limite=5&offset={offset}&apos={cursor}&dias=3&rodada={rodada}', 'POST')
     for key in ('processados', 'novasPublicacoes', 'erros', 'proximoOffset'):
         if type(data.get(key)) is not int or data[key] < 0:
             sys.exit('Resumo inválido; consulta inconclusiva.')
@@ -51,5 +52,5 @@ for lote in range(2000):
             sys.exit('Identificador sem avanço; consulta inconclusiva.')
         cursor = data['ultimoId']
     offset = data['proximoOffset']
-    time.sleep(10)
+    time.sleep(10 if admin else 3)
 sys.exit('Limite de lotes alcançado; consulta inconclusiva.')

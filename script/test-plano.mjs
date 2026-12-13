@@ -13,8 +13,10 @@ db.connect = async () => ({ query: db.query.bind(db), release() {} });
 await db.exec(`create role anon;create role authenticated;create role painel_cliente;create role painel_usuario;
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id uuid default gen_random_uuid(),ativo boolean default true,papel text default 'usuario');
 insert into painel_usuarios default values; insert into painel_usuarios default values;
+create table publicacoes(processo_id bigint,data_disponibilizacao date);
 create table processos(id bigserial primary key,owner_uid uuid,numero text,tribunal text,apelido text,observacoes text,unique(owner_uid,numero));`);
 await db.exec(fs.readFileSync("scripts/plano-mensal.sql", "utf8"));
+await db.exec(fs.readFileSync("scripts/djen-cliente.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/servicos-condicoes.sql", "utf8"));
 await db.exec(fs.readFileSync("scripts/remover-servico.sql", "utf8"));
 const [a, b] = (await db.query("select * from painel_usuarios")).rows;
@@ -52,11 +54,24 @@ assert.deepEqual(
   (await db.query("select id from painel_djen_ativos")).rows.map((p) => p.id),
   [id],
 );
+const {pendentesDjen,resultadoDjen,atualizarCliente,janelaDjen}=await import("../server/djen-cliente.ts");
+assert.equal(janelaDjen(3,new Date("2026-12-13T02:00:00Z")).fim,"2026-12-12");
+const fila=async()=> (await pendentesDjen(db,0,5,"2025-01-01")).map(p=>p.id);
+assert.deepEqual(await fila(),[id]);
+await resultadoDjen(db,id,true);
+assert.deepEqual(await fila(),[id]);
+await resultadoDjen(db,id,false);
+assert.deepEqual(await fila(),[]);
+const manual=uid=>atualizarCliente(db,uid,id,async()=>({inseridas:1}),async()=>({items:[]}));
+assert.equal((await manual(b.user_id)).estado,"indisponivel");
+assert.equal((await manual(a.user_id)).estado,"ok");
+assert.equal((await manual(a.user_id)).estado,"aguarde");
 await gerenciar(db, a.user_id, { acao: "pausar", processo: id, pausa: true });
 assert.equal(
   (await db.query("select id from painel_djen_ativos")).rows.length,
   0,
 );
+assert.equal((await manual(a.user_id)).estado,"indisponivel");
 const info = await painel(db, a.id, false);
 assert.equal(info.processos.length, 1);
 assert.equal(info.servicos.length, 4);

@@ -105,7 +105,8 @@ export async function painel(
     ? []
     : (
         await db.query(
-          `SELECT p.id,p.numero,p.apelido,p.djen_pausado FROM public.processos p
+          `SELECT p.id,p.numero,p.apelido,p.djen_pausado,e.tentativa,e.falhou,e.sucesso,
+ (SELECT to_char(max(pub.data_disponibilizacao),'DD/MM/YYYY') FROM public.publicacoes pub WHERE pub.processo_id=p.id) AS ultima_publicacao FROM public.processos p LEFT JOIN public.painel_djen_estado e ON e.processo_id=p.id
  JOIN public.painel_usuarios u ON u.user_id=p.owner_uid WHERE u.id=$1 ORDER BY p.id DESC`,
           [u],
         )

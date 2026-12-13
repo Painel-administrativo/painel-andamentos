@@ -1,3 +1,4 @@
+import {janelaDjen,pendentesDjen,resultadoDjen} from './djen-cliente';
 import {registrarStripe,webhookStripe} from './stripe';
 import {permitirOperacaoPortal} from './portal-policy';
 import {registrarPortal} from './portal-routes';
@@ -130,7 +131,7 @@ export async function registerRoutes(
    if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Esta operação não está disponível para sua conta.'});return;}
    next();
   });
-  registrarStripe(app,systemPool);
+  registrarStripe(app,systemPool,(id,items)=>storage.inserirPublicacoes(id,items,systemPool));
   registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
   // Histórico privado: somente a sessão autenticada pode ler esta rota.
   registrarEnviosTwilio(app, pool, id => storage.getPublicacaoPublicaPorId(id));
@@ -485,11 +486,7 @@ export async function registerRoutes(
       const dias = Math.min(30, Math.max(1, parseInt(String(req.query.dias ?? "3"), 10) || 3));
 
       // Janela de datas (D-N a D-0). Formato YYYY-MM-DD.
-      const hoje = new Date();
-      const fim = hoje.toISOString().slice(0, 10);
-      const inicioDate = new Date(hoje.getTime() - dias * 24 * 60 * 60 * 1000);
-      const inicio = inicioDate.toISOString().slice(0, 10);
-
+      const {inicio,fim} = janelaDjen(dias);
       const rodadaInput = req.query.rodada;
       const rodadaId = rodadaInput === undefined ? null : z.string().uuid().parse(rodadaInput);
       // Registrar antes da coleta: interrupções ficam visíveis como execução sem término.
@@ -507,11 +504,13 @@ export async function registerRoutes(
       const fonte = mensal ? 'public.painel_djen_ativos' : 'public.processos';
       const cursor = sistema && req.query.apos !== undefined
         ? z.coerce.number().int().safe().nonnegative().parse(req.query.apos) : null;
-      const { rows: procs } = await pool.query<{ id: number; numero: string; apelido: string | null }>(
+      const agendada = sistema && req.query.diaria === "1";
+      const clienteDiario = agendada && req.query.admin!=="1";
+      const procs = agendada ? await pendentesDjen(pool,cursor??0,limite,fim,req.query.admin==="1") : (await pool.query<{ id: number; numero: string; apelido: string | null }>(
         `SELECT id, numero, apelido FROM ${fonte}
          WHERE id > $3 ORDER BY id ASC OFFSET $1 LIMIT $2`,
         [cursor === null ? offset : 0, limite, cursor ?? 0]
-      );
+      )).rows;
 
       const processosComNovas: Array<{ id: number; apelido: string | null; numero: string; novas: number }> = [];
       let totalNovas = 0;
@@ -547,13 +546,15 @@ export async function registerRoutes(
           });
           const url = `https://comunicaapi.pje.jus.br/api/v1/comunicacao?${params.toString()}`;
           let resp = await fetch(url, {
+            signal: clienteDiario ? AbortSignal.timeout(8000) : undefined,
             method: "GET",
             headers: {
               "Accept": "application/json",
               "User-Agent": "PainelAndamentos/1.0 (cron)",
             },
           });
-          if (resp.status === 429) {
+          if (resp.status === 429 && clienteDiario) erros429++;
+          if (resp.status === 429 && !clienteDiario) {
             // Rate limit — espera mais e refaz
             erros429++;
             await sleep(15000);
@@ -571,7 +572,7 @@ export async function registerRoutes(
             continue;
           }
           // Mesma validação na resposta inicial e na repetição após HTTP 429.
-          const items = await lerRespostaDjen(resp);
+          const items = await lerRespostaDjen(resp,clienteDiario);
           if (items.length === 0) continue;
           const { inseridas } = await storage.inserirPublicacoes(p.id, items);
           if (inseridas > 0) {
@@ -589,6 +590,8 @@ export async function registerRoutes(
           if (e instanceof DjenResponseError) errosRespostaInvalida++;
           falhas.push({ processoId: p.id, codigo });
           console.error(`publicacoes/atualizar erro no processo ${p.id}: ${codigo}`);
+        } finally {
+          if (clienteDiario) await resultadoDjen(pool,p.id,falhas.some(f=>f.processoId===p.id));
         }
       }
 
