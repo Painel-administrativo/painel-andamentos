@@ -1,3 +1,4 @@
+import { Proposta, type Orcamento } from "./Proposta";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import {
@@ -24,6 +25,7 @@ import { ler } from "./EntregaPedido";
 type Cliente = { id: string; nome: string; email: string; ativo: boolean };
 type Resumo = { cliente_id?: string; ultima?: string; novas: number };
 type Msg = {
+  orcamento?: Orcamento;
   id: string;
   administrador: boolean;
   urgente?: boolean;
@@ -310,13 +312,20 @@ export function Conversa({ cliente }: { cliente?: Cliente }) {
                   : "bg-card rounded-bl-sm border")
               }
             >
-              {m.urgente && <p className="mb-2 text-xs font-semibold bg-rose-100 text-rose-950 px-2 py-1 rounded">
-                {m.confirmado_em ? "Recebimento confirmado em " + quando(m.confirmado_em) : "Alerta pendente de confirmação"}
-              </p>}
+              {m.urgente && (
+                <p className="mb-2 text-xs font-semibold bg-rose-100 text-rose-950 px-2 py-1 rounded">
+                  {m.confirmado_em
+                    ? "Recebimento confirmado em " + quando(m.confirmado_em)
+                    : "Alerta pendente de confirmação"}
+                </p>
+              )}
               {m.texto && (
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {m.texto}
                 </p>
+              )}
+              {m.orcamento && (
+                <Proposta o={m.orcamento} cliente={cliente?.id} />
               )}
               {m.nome && <Arquivo m={m} url={url + sep + "arquivo=" + m.id} />}
               <div className="flex gap-1 items-center justify-end opacity-80 text-[11px]">

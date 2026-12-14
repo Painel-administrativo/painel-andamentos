@@ -1,3 +1,4 @@
+import { SolicitarOrcamento } from "./SolicitarOrcamento";
 import { AnexoCliente, ComplementarPedido, erroAnexo } from "./AnexoCliente";
 import { ler } from "./EntregaPedido";
 import { EntregaPedido, DocumentoEntregue } from "./EntregaPedido";
@@ -29,6 +30,7 @@ import { ImportarCarteira } from "./ImportarCarteira";
 import { LIMITE_CARTEIRA, numeroPortal } from "@shared/portal";
 
 type Servico = {
+  negociar: boolean;
   observacao: string;
   id: string;
   nome: string;
@@ -769,7 +771,7 @@ export function StripePortal({
   const publicacoes = {
     abrirCarteira: () => navegar("Carteira"),
     ativo,
-    curadoria: !!curadoria?.valor,
+    curadoria: !!(curadoria?.valor || curadoria?.negociar),
     solicitar: (id: string, ref: string, curar: boolean) => {
       S(id);
       anexar(null);
@@ -783,8 +785,14 @@ export function StripePortal({
       {!cliente && (
         <>
           <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-cyan-900 to-blue-900 text-white p-5 sm:p-8 flex flex-wrap gap-6 justify-between items-center shadow-lg">
-            <div aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl" />
-            <div aria-hidden className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-blue-500/20 blur-3xl" />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-400/20 blur-3xl"
+            />
+            <div
+              aria-hidden
+              className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-blue-500/20 blur-3xl"
+            />
             <div className="relative">
               <p className="text-xs uppercase tracking-widest text-cyan-200 font-semibold">
                 Área do cliente
@@ -810,8 +818,13 @@ export function StripePortal({
                 ["Pausados", processos.filter((p) => p.djen_pausado).length],
                 ["Pedidos", pedidos.length],
               ].map(([nome, n]) => (
-                <div key={nome} className="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/10 backdrop-blur sm:min-w-[7rem]">
-                  <strong className="block text-2xl font-extrabold tabular-nums">{n}</strong>
+                <div
+                  key={nome}
+                  className="rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/10 backdrop-blur sm:min-w-[7rem]"
+                >
+                  <strong className="block text-2xl font-extrabold tabular-nums">
+                    {n}
+                  </strong>
                   <span className="text-xs text-cyan-100">{nome}</span>
                 </div>
               ))}
@@ -1094,7 +1107,10 @@ export function StripePortal({
               )}
             {ativo && monitorados.length > 0 && (
               <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3 text-sm">
-                <p className="flex items-center gap-2 font-semibold text-foreground"><Newspaper aria-hidden className="size-4 text-primary" /> Publicações do DJEN</p>
+                <p className="flex items-center gap-2 font-semibold text-foreground">
+                  <Newspaper aria-hidden className="size-4 text-primary" />{" "}
+                  Publicações do DJEN
+                </p>
                 <p className="text-muted-foreground">
                   Consulta diária às 3h, com novas tentativas às 4h e às 5h para
                   processos pendentes (horário de Brasília). A consulta
@@ -1166,7 +1182,10 @@ export function StripePortal({
                     <span
                       className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium px-2.5 py-1 ${p.djen_pausado || !ativo ? "bg-muted text-muted-foreground" : "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300"}`}
                     >
-                      <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+                      <span
+                        aria-hidden
+                        className="h-1.5 w-1.5 rounded-full bg-current"
+                      />
                       {p.djen_pausado
                         ? "Pausado"
                         : ativo
@@ -1357,7 +1376,11 @@ export function StripePortal({
               onChange={(e) => I(e.target.value)}
             />
             {ativo && escolhido && (
-              <AnexoCliente arquivo={anexo} selecionar={anexar} />
+              <AnexoCliente
+                orcamento={servicos.some((s) => s.negociar)}
+                arquivo={anexo}
+                selecionar={anexar}
+              />
             )}
             {pedidos.some(
               (o) => o.estado === "pendente" && o.numero === escolhido?.numero,
@@ -1382,47 +1405,78 @@ export function StripePortal({
                   className="flex items-center gap-2 justify-between flex-wrap border-t pt-4"
                 >
                   <span>
-                    {s.nome} · {s.valor ? reais(s.valor) : "Indisponível"}
+                    {s.nome} ·{" "}
+                    {s.negociar
+                      ? "Preço a combinar no chat"
+                      : s.valor
+                        ? reais(s.valor)
+                        : "Indisponível"}
                     {s.observacao && (
                       <small className="block whitespace-pre-wrap break-words text-muted-foreground mt-1">
                         {s.observacao}
                       </small>
                     )}
                   </span>
-                  <Button
-                    variant="outline"
-                    disabled={
-                      !ativo ||
-                      !escolhido ||
-                      !!erroAnexo(anexo) ||
-                      !s.valor ||
-                      m.isPending ||
-                      pedidos.some(
-                        (o) =>
-                          o.numero === escolhido?.numero &&
-                          o.nome === s.nome &&
-                          (o.estado === "pago" ||
-                            (o.estado === "pendente" && o.vinculado !== false)),
-                      )
-                    }
-                    onClick={(event) => {
-                      if (!escolhido || !s.valor) return;
-                      origem.current = event.currentTarget;
-                      revisar({
-                        live,
-                        processo: escolhido,
-                        arquivo: anexo,
-                        servico: s.id,
-                        observacao: s.observacao,
-                        nome: s.nome,
-                        valor: s.valor,
-                        instrucoes,
-                        id: crypto.randomUUID(),
-                      });
-                    }}
-                  >
-                    Solicitar e pagar
-                  </Button>
+                  {s.negociar ? (
+                    <SolicitarOrcamento
+                      live={live}
+                      servico={s}
+                      processo={escolhido}
+                      instrucoes={instrucoes}
+                      arquivo={anexo}
+                      limpar={() => {
+                        anexar(null);
+                        I("");
+                      }}
+                      bloqueado={
+                        !ativo ||
+                        !!erroAnexo(anexo) ||
+                        m.isPending ||
+                        pedidos.some(
+                          (o) =>
+                            o.numero === escolhido?.numero &&
+                            o.nome === s.nome &&
+                            ["pago", "pendente"].includes(o.estado),
+                        )
+                      }
+                    />
+                  ) : (
+                    <Button
+                      variant="outline"
+                      disabled={
+                        !ativo ||
+                        !escolhido ||
+                        !!erroAnexo(anexo) ||
+                        !s.valor ||
+                        m.isPending ||
+                        pedidos.some(
+                          (o) =>
+                            o.numero === escolhido?.numero &&
+                            o.nome === s.nome &&
+                            (o.estado === "pago" ||
+                              (o.estado === "pendente" &&
+                                o.vinculado !== false)),
+                        )
+                      }
+                      onClick={(event) => {
+                        if (!escolhido || !s.valor) return;
+                        origem.current = event.currentTarget;
+                        revisar({
+                          live,
+                          processo: escolhido,
+                          arquivo: anexo,
+                          servico: s.id,
+                          observacao: s.observacao,
+                          nome: s.nome,
+                          valor: s.valor,
+                          instrucoes,
+                          id: crypto.randomUUID(),
+                        });
+                      }}
+                    >
+                      Solicitar e pagar
+                    </Button>
+                  )}
                 </div>
               ))}
             <AlertDialog

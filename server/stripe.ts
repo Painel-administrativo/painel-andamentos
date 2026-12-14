@@ -1,3 +1,4 @@
+import { negociar, Conflito } from "./orcamentos";
 import { origemPainel } from "./origem";
 import { anexarPedido, documentoPedido, entregar } from "./entrega";
 import { atualizarCliente, type GravarDjen } from "./djen-cliente";
@@ -6,6 +7,7 @@ import {
   billingSchema,
   gerenciar,
   prepararPedido,
+  pagarOrcamento,
   retomarPagamento,
   registrarPagamento,
   consultarPagamento,
@@ -259,7 +261,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
         if (req.body.acao === "remover-servico") {
           const id = z.string().uuid().parse(req.body.id);
           const r = await db.query(
-            `UPDATE ${schema}.painel_servicos SET removido_em=now(),valor=NULL
+            `UPDATE ${schema}.painel_servicos SET removido_em=now(),valor=NULL,negociar=false
              WHERE id=$1 AND removido_em IS NULL`,
             [id],
           );
@@ -279,15 +281,17 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
             id: z.string().uuid().optional(),
           })
           .parse(req.body);
-        const args = [nome, valor, regras.observacao];
+        const combinar = z.boolean().default(false).parse(req.body.negociar);
+        if (combinar && valor !== null) return res.sendStatus(400);
+        const args = [nome, valor, regras.observacao, combinar];
         const saved = regras.id
           ? await db.query(
-              `UPDATE ${schema}.painel_servicos SET valor=$2,observacao=$3 WHERE nome=$1 AND id=$4 AND removido_em IS NULL RETURNING id`,
+              `UPDATE ${schema}.painel_servicos SET valor=$2,observacao=$3,negociar=$4 WHERE nome=$1 AND id=$5 AND removido_em IS NULL RETURNING id`,
               [...args, regras.id],
             )
           : await db.query(
-              `INSERT INTO ${schema}.painel_servicos(nome,valor,observacao) VALUES($1,$2,$3) ON CONFLICT(nome) DO UPDATE
-               SET removido_em=NULL,valor=excluded.valor,observacao=excluded.observacao
+              `INSERT INTO ${schema}.painel_servicos(nome,valor,observacao,negociar) VALUES($1,$2,$3,$4) ON CONFLICT(nome) DO UPDATE
+               SET removido_em=NULL,negociar=excluded.negociar,valor=excluded.valor,observacao=excluded.observacao
                WHERE painel_servicos.removido_em IS NOT NULL RETURNING id`,
               args,
             );
@@ -362,6 +366,8 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
+      if (admin && acao === "propor")
+        return res.json(await negociar(db, u.id, true, c.live, req.body));
       if (!admin && acao === "atualizar-djen") {
         const ok = await db.query(
           `SELECT 1 FROM ${schema}.painel_planos WHERE cliente_id=$1 AND NOT encerrada AND assinatura IS NOT NULL AND proxima>now() AND estado IN ('active','trialing')`,
@@ -447,6 +453,8 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           "pausar",
           "comprar",
           "retomar-pagamento",
+          "orcamento",
+          "aceitar",
         ].includes(acao)
       ) {
         const ativo = (
@@ -459,6 +467,22 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           return res
             .status(403)
             .json({ error: "Ative a assinatura para continuar." });
+        if (acao === "orcamento")
+          return res.json(await negociar(db, u.id, false, c.live, req.body));
+        if (acao === "aceitar") {
+          const { pedido } = await negociar(db, u.id, false, c.live, req.body);
+          return res.json({
+            ...(await pagarOrcamento(
+              db,
+              c.stripe,
+              u.id,
+              ativo.assinatura,
+              pedido,
+              c.live,
+            )),
+            publica: c.publishable,
+          });
+        }
         if (acao === "retomar-pagamento") {
           const pedido = await retomarPagamento(
             db,
@@ -593,6 +617,15 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       res.sendStatus(400);
     } catch (e) {
+      if (e instanceof Conflito)
+        return res.status(409).json({ error: e.message });
+      if (
+        e instanceof z.ZodError &&
+        ["propor", "aceitar", "orcamento"].includes(req.body?.acao)
+      )
+        return res
+          .status(400)
+          .json({ error: "Confira os dados do orçamento." });
       if (e instanceof Error && e.message === "anexo")
         return res.status(400).json({
           error:

@@ -11,6 +11,7 @@ import {
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 type Servico = {
+  negociar?: boolean;
   id?: string;
   nome: string;
   valor: number | null;
@@ -123,14 +124,20 @@ export function Catalogo({
             <div className="flex items-start justify-between gap-2">
               <h4 className="font-semibold">{s.nome}</h4>
               <span className="text-sm bg-muted rounded-lg py-1 px-2 whitespace-nowrap">
-                {s.valor ? moeda(s.valor) : "Indisponível"}
+                {s.negociar
+                  ? "A combinar"
+                  : s.valor
+                    ? moeda(s.valor)
+                    : "Indisponível"}
               </span>
             </div>
             <p className="text-sm text-muted-foreground whitespace-pre-wrap line-clamp-3">
               {s.observacao || "Sem observação"}
             </p>
             <div className="flex items-center justify-between gap-2 mt-auto border-t pt-3">
-              <span className="text-xs">À vista</span>
+              <span className="text-xs">
+                {s.negociar ? "Orçamento pelo chat" : "À vista"}
+              </span>
               <div className="flex gap-1 flex-wrap">
                 <Button
                   size="sm"
@@ -236,7 +243,10 @@ function Editor({
   const [nome, N] = useState(item.nome),
     [obs, O] = useState(item.observacao),
     [preco, P] = useState(campo(item.valor));
-  const valor = centavos(preco);
+  const [modo, modoAtual] = useState(
+    item.negociar || !item.id ? "chat" : item.valor ? "fixo" : "pausa",
+  );
+  const valor = modo === "fixo" ? centavos(preco) : 0;
   return (
     <form
       className="space-y-4 text-sm"
@@ -247,6 +257,7 @@ function Editor({
           nome: nome.trim(),
           observacao: obs.trim(),
           valor: valor || null,
+          negociar: modo === "chat",
         });
       }}
     >
@@ -261,19 +272,33 @@ function Editor({
         />
       </label>
       <label className="block">
-        Preço em reais
-        <Input
-          inputMode="decimal"
-          placeholder="0,00"
-          value={preco}
-          onChange={(e) => P(e.target.value)}
-        />
-        <small>
-          {preco && valor < 100
-            ? "Informe de R$ 1,00 a R$ 999.999,99, sem separador de milhar."
-            : "Deixe em branco para suspender as vendas."}
-        </small>
+        Forma de contratação
+        <select
+          className="mt-1 w-full rounded-lg border bg-background p-2"
+          value={modo}
+          onChange={(e) => modoAtual(e.target.value)}
+        >
+          <option value="chat">Preço a combinar no chat</option>
+          <option value="fixo">Preço fixo</option>
+          <option value="pausa">Indisponível</option>
+        </select>
       </label>
+      {modo === "fixo" && (
+        <label className="block">
+          Preço em reais
+          <Input
+            inputMode="decimal"
+            placeholder="0,00"
+            value={preco}
+            onChange={(e) => P(e.target.value)}
+          />
+          <small>
+            {preco && valor < 100
+              ? "Informe de R$ 1,00 a R$ 999.999,99, sem separador de milhar."
+              : "Valor cobrado uma única vez."}
+          </small>
+        </label>
+      )}
       <label className="block">
         Observação para o cliente
         <textarea
@@ -302,7 +327,9 @@ function Editor({
         </Button>
         <Button
           disabled={
-            ocupado || nome.trim().length < 2 || (!!preco && valor < 100)
+            ocupado ||
+            nome.trim().length < 2 ||
+            (modo === "fixo" && valor < 100)
           }
         >
           {ocupado ? "Salvando…" : "Salvar serviço"}
