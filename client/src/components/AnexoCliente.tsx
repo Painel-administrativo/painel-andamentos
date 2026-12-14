@@ -18,9 +18,11 @@ export function erroAnexo(f: File | null) {
 }
 export function AnexoCliente({
   arquivo,
+  orcamento = false,
   selecionar,
 }: {
   arquivo: File | null;
+  orcamento?: boolean;
   selecionar: (f: File | null) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -28,8 +30,10 @@ export function AnexoCliente({
     <div className="rounded-xl border border-dashed bg-muted/30 p-4 space-y-2 text-sm">
       <p className="font-medium">Documento para o atendimento</p>
       <p className="text-muted-foreground">
-        Opcional · Um arquivo Word (.docx) ou PDF de até 3 MB. Disponível para o
-        atendimento após o pagamento.
+        Opcional · Um arquivo Word (.docx) ou PDF de até 3 MB.{" "}
+        {orcamento
+          ? "Ao solicitar um orçamento, o arquivo será enviado no chat para avaliação. Na compra com preço fixo, ele será liberado após o pagamento."
+          : "Disponível para o atendimento após o pagamento."}
       </p>
       <input
         ref={input}

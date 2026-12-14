@@ -1,3 +1,4 @@
+import { incluirOrcamentos } from "./orcamentos";
 import { origemPainel } from "./origem";
 import type { Express } from "express";
 import type { Pool } from "pg";
@@ -81,7 +82,7 @@ export function validarMensagem(body: unknown) {
     ? { envio: v.envio, texto: v.texto, nome: a.nome, tipo, arquivo }
     : null;
 }
-export function registrarChat(app: Express, db: Pool) {
+export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
   app.all("/api/portal/chat", async (req, res) => {
     const ator = currentActor();
     if (!ator || ator.system || !["usuario", "admin"].includes(ator.role))
@@ -194,6 +195,8 @@ export function registrarChat(app: Express, db: Pool) {
           `SELECT id::text AS id,administrador,urgente,confirmado_em,texto,nome,tipo,octet_length(arquivo) AS bytes,criado,lido FROM public.painel_chat m WHERE cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
           [cliente, q.antes ?? null],
         );
+        if (ambiente !== undefined)
+          await incluirOrcamentos(db, cliente, ambiente, r.rows);
         return res.json({
           mensagens: r.rows.slice(0, 40).reverse(),
           mais: r.rows.length > 40,

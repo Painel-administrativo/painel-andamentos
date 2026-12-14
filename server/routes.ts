@@ -136,7 +136,7 @@ export async function registerRoutes(
    if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Esta operação não está disponível para sua conta.'});return;}
    next();
   });
-  registrarChat(app,systemPool);
+  registrarChat(app,systemPool,process.env.STRIPE_MODE==="live");
   registrarPerfil(app,systemPool);
   registrarPublicacoesCliente(app,systemPool);
   registrarStripe(app,systemPool,(id,items)=>storage.inserirPublicacoes(id,items,systemPool));

@@ -317,7 +317,7 @@ export async function prepararPedido(
  WHERE u.id=$2 AND u.ativo AND p.id=$3
  ON CONFLICT(cliente_id,processo_id,servico) WHERE entregue IS NULL AND estado<>'cancelado'
  DO UPDATE SET cliente_id=excluded.cliente_id
- WHERE painel_pedidos.anexo_nome IS NOT DISTINCT FROM excluded.anexo_nome
+ WHERE NOT EXISTS(SELECT 1 FROM ${schema}.painel_orcamentos q WHERE q.pedido=painel_pedidos.id) AND painel_pedidos.anexo_nome IS NOT DISTINCT FROM excluded.anexo_nome
  AND painel_pedidos.anexo IS NOT DISTINCT FROM excluded.anexo
  RETURNING id,observacao,instrucoes,valor,estado,pagamento,criado`,
       [
@@ -341,6 +341,37 @@ export async function prepararPedido(
     order.estado !== "pendente"
   )
     throw Error("pedido");
+  return iniciarPagamento(db, stripe, live, order, customer, metodo);
+}
+
+export async function pagarOrcamento(
+  db: Pool,
+  stripe: Stripe,
+  cliente: string,
+  assinatura: string,
+  id: string,
+  live: boolean,
+) {
+  const schema = billingSchema(live);
+  const order = (
+    await db.query(
+      `SELECT p.id,p.valor,p.estado,p.pagamento,p.criado FROM ${schema}.painel_pedidos p JOIN ${schema}.painel_orcamentos q ON q.pedido=p.id AND q.cliente_id=p.cliente_id AND q.valor=p.valor WHERE p.id=$1 AND p.cliente_id=$2`,
+      [id, cliente],
+    )
+  ).rows[0];
+  if (!order || order.estado !== "pendente") throw Error("pedido");
+  const { customer, metodo } = await cartaoAssinatura(stripe, assinatura, live);
+  return iniciarPagamento(db, stripe, live, order, customer, metodo);
+}
+async function iniciarPagamento(
+  db: Pool,
+  stripe: Stripe,
+  live: boolean,
+  order: { id: string; valor: number; pagamento: string | null; criado: Date },
+  customer: string,
+  metodo: string,
+) {
+  const schema = billingSchema(live);
   if (
     !order.pagamento &&
     Date.now() - new Date(order.criado).getTime() > 23 * 3600000

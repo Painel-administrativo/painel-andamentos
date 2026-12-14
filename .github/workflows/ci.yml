@@ -46,7 +46,7 @@ jobs:
         run: node --import tsx script/test-andamentos-lotes.ts
 
       - name: Testes da carteira, pedidos e documentos
-        run: node --import tsx script/test-plano.mjs
+        run: node --import tsx script/test-plano.mjs && node --import tsx script/test-orcamentos.mjs
 
       - name: Conversas privadas e anexos
         run: node --import tsx script/test-chat.mjs
