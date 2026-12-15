@@ -68,3 +68,19 @@ assert.equal(resumoPrazo(pub,base,[{...regra,efeito:'informativo'}])?.fim,'2026-
 if(process.env.TEST_PDF){const r=await lerPdf(readFileSync(process.env.TEST_PDF));assert.ok(r.paginas>0&&r.texto.length>50);console.log(`PDF real: ${r.paginas} páginas, ${r.propostas.length} candidatos, nenhuma aprovação.`);}
 const authSource=readFileSync('server/auth.ts','utf8');assert.ok(authSource.includes('"POST /api/calendario/coletar"'));assert.ok(!authSource.includes('"POST /api/calendario/importar"'));
 console.log('PASS: official URL validation, redirects/viewer, failed/oversize responses, extraction-only candidates, date/scope validation, TJRJ origin/superior separation, approval/revocation calendar effects, counting suspension vs publication date.');
+
+// Quinze dias úteis após 23/11. O primeiro dia é 24/11 e o dia 14/12 é o 13º.
+const federal={numero:"00000000020204025115",disponibilizacao:"2026-11-19",dias:15,tipo:"uteis" as const};
+const nov=new Set(["2026-11-20"]);
+assert.deepEqual(resumoPrazo(federal,nov,[]),{publicacao:"2026-11-23",inicio:"2026-11-24",fim:"2026-12-16"});
+assert.equal(resumoPrazo({...federal,sigla:"TRF-2"},nov,[])?.fim,"2026-12-16");
+assert.equal(resumoPrazo({...federal,sigla:"TJRJ"},nov,[])?.fim,"2026-12-15");
+assert.equal(resumoPrazo({...federal,sigla:"STJ"},nov,[])?.fim,"2026-12-16");
+assert.equal(resumoPrazo({...federal,sigla:"TJSP"},nov,[])?.fim,"2026-12-14");
+assert.equal(resumoPrazo({...federal,disponibilizacao:"2026-12-04",dias:1},nov,[])?.fim,"2026-12-10");
+assert.equal(calcularDatasPrazo("2026-02-30",nov),null);
+const extra={...regra,tribunal:"TRF2" as const,alcance:"tribunal" as const,origem:null,inicio:"2026-12-07",fim:"2026-12-09"};
+assert.equal(resumoPrazo(federal,nov,[extra,extra])?.fim,"2026-12-17");
+assert.equal(resumoPrazo({...federal,sigla:"STJ"},nov,[extra])?.fim,"2026-12-16");
+assert.ok(urlOficial('https://trf2.jus.br/sites/default/publico/2026/ato.pdf'));
+assert.throws(()=>urlOficial('https://trf2.jus.br.example.org/sites/default/publico/ato.pdf'));

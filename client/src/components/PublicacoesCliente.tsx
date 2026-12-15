@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { inferirTribunal } from "@/lib/cnj";
 import { feriadosParaTribunal } from "@/lib/calendario-forense";
-import { montarCalendario, type RegraCalendario } from "@shared/calendario";
+import { alertasPrazo, montarCalendario, type RegraCalendario } from "@shared/calendario";
 import {
   calcularDatasPrazo,
   calcularFimPrazo,
@@ -218,6 +218,7 @@ function Publicacao({
     ? calcularFimPrazo(datas.inicio, Number(dias), tipo, feriados, suspensoes)
     : null;
   const fim = fimEfetivo(p.prazo_manual, auto);
+  const alerta = datas && alertasPrazo(p.numero,p.sigla,datas.inicio,auto);
   const ref =
     "Publicação DJEN nº " +
     p.id +
@@ -378,10 +379,11 @@ function Publicacao({
       <p className="leading-relaxed whitespace-pre-wrap">
         {textoPublicacaoPlano(p.texto || "") || "Texto não disponibilizado."}
       </p>
+      {alerta && <p className="text-xs text-amber-800 dark:text-amber-300">{alerta}</p>}
       {!!aplicaveis.length && (
         <details className="border rounded-lg p-3 text-xs">
           <summary className="cursor-pointer font-medium">
-            Calendário confirmado para este processo ({aplicaveis.length}{" "}
+            Atos do calendário ({aplicaveis.length}{" "}
             {aplicaveis.length === 1 ? "ato" : "atos"})
           </summary>
           {aplicaveis

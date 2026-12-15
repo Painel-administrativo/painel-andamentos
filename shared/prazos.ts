@@ -39,6 +39,7 @@ export function calcularDatasPrazo(dataDispIso: string, feriados: Set<string>, s
   if (!ano || !mes || !dia) return null;
   // Constrói em UTC pra evitar salto de fuso.
   const disp = new Date(Date.UTC(ano, mes - 1, dia));
+  if (disp.toISOString().slice(0,10)!==s) return null;
   const pub = proximoDiaUtil(disp, 1, feriados);
   const inicio = proximoDiaUtil(pub, 1, feriados);
   while (suspensoes.has(inicio.toISOString().slice(0,10))) {
@@ -73,6 +74,8 @@ export function calcularFimPrazo(
 ): Date | null {
   if (!Number.isInteger(dias) || dias <= 0 || dias > 365) return null;
   const d = new Date(inicio.getTime());
+  if(!Number.isFinite(d.getTime()) || !["uteis","corridos"].includes(tipo))return null;
+  while (!ehDiaUtil(d, feriados) || suspensoes.has(d.toISOString().slice(0,10))) d.setUTCDate(d.getUTCDate()+1);
   if (tipo === "uteis") {
     // Contamos o próprio 'inicio' como dia 1. Avançamos (dias - 1) dias úteis.
     let restam = dias - 1;

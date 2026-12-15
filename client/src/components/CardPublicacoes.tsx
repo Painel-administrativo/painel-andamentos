@@ -1,7 +1,7 @@
 import {separarAnotacao,comporAnotacao,anotacaoParaWhatsApp,type CamposAnotacao} from "@shared/anotacao-campos";
 import {AjustarPrazoManual} from "./AjustarPrazoManual";
 import {fimEfetivo,dataPrazoManual} from "@shared/prazo-manual";
-import { montarCalendario, type RegraCalendario } from "@shared/calendario";
+import { alertasPrazo, montarCalendario, type RegraCalendario } from "@shared/calendario";
 import { calcularDatasPrazo, calcularFimPrazo, formatarBR, diaSemanaBR } from "@shared/prazos";
 import { feriadosParaTribunal } from "@/lib/calendario-forense";
 import { EnviarWhatsApp } from "./EnviarWhatsApp";
@@ -65,6 +65,7 @@ function InputPrazo({ pub, inicio, feriados, suspensoes, onSalvar }: InputPrazoP
 
   const fim = fimEfetivo(pub.prazoManual, automatico);
 
+  const alerta = alertasPrazo(pub.processoNumero,pub.siglaTribunal,inicio,automatico);
   // Debounce de 600ms pra salvar
   const salvarComDebounce = (novoDias: string, novoTipo: "uteis" | "corridos") => {
     if (timerRef.current) window.clearTimeout(timerRef.current);
@@ -124,6 +125,9 @@ function InputPrazo({ pub, inicio, feriados, suspensoes, onSalvar }: InputPrazoP
           → termina {formatarBR(fim)} ({diaSemanaBR(fim)}) {pub.prazoManual && "· ajuste manual"}
         </span>
       )}
+      {alerta && <span className="text-amber-800 dark:text-amber-300">{alerta}</span>}
+      {pub.prazoManual && automatico && fim && automatico.getTime()!==fim.getTime() &&
+        <span className="text-amber-800 dark:text-amber-300">Conferir ajuste · cálculo automático em {formatarBR(automatico)}</span>}
       <AjustarPrazoManual pub={pub} automatico={automatico}/>
     </span>
   );
@@ -1394,7 +1398,7 @@ export function CardPublicacoes() {
                     >
                       {limparTexto(pub.texto) || <em className="text-muted-foreground">Sem texto disponível.</em>}
                     </div>
-                    {aplicaveis.length>0 && <details className="text-xs border rounded p-2"><summary>Calendário confirmado para este processo ({aplicaveis.length} atos)</summary>{aplicaveis.map((r,i)=><p key={r.id||i} className="mt-1">{r.inicio} a {r.fim} · {r.ato} · {r.local} · {r.efeito === "dia_nao_util" ? "Dias não úteis" : r.efeito === "suspensao_prazo" ? "Suspensão da contagem" : "Apenas informativo"} {r.fonte&&<a href={r.fonte} target="_blank" rel="noreferrer" className="underline">Fonte</a>}</p>)}</details>}
+                    {aplicaveis.length>0 && <details className="text-xs border rounded p-2"><summary>Atos do calendário ({aplicaveis.length} atos)</summary>{aplicaveis.map((r,i)=><p key={r.id||i} className="mt-1">{r.inicio} a {r.fim} · {r.ato} · {r.local} · {r.efeito === "dia_nao_util" ? "Dias não úteis" : r.efeito === "suspensao_prazo" ? "Suspensão da contagem" : "Apenas informativo"} {r.fonte&&<a href={r.fonte} target="_blank" rel="noreferrer" className="underline">Fonte</a>}</p>)}</details>}
                     <AnotacaoBloco
                       suspensoes={suspensoes}
                       calendarioDisponivel={calendarioDisponivel}

@@ -42,9 +42,13 @@ export async function revisar(pool:Pool,id:string,input:z.infer<typeof revisaoSc
   await db.query("BEGIN");
   // Serialize calendar revisions so both the snapshot and impact history remain consistent.
   await db.query("SELECT pg_advisory_xact_lock(83174201)");
-  const p=(await db.query("SELECT status,regra FROM public.painel_cal_propostas WHERE id=$1 FOR UPDATE",[id])).rows[0];
+  const p=(await db.query("SELECT status,regra,(SELECT fonte FROM public.painel_cal_documentos d WHERE d.id=documento_id) AS fonte FROM public.painel_cal_propostas WHERE id=$1 FOR UPDATE",[id])).rows[0];
   if(!p || (input.acao==="revogar"?p.status!=="aprovada":p.status!=="pendente")) throw Error("Proposta não encontrada ou já revisada. Atualize a tela.");
   if(input.acao==="aprovar" && !input.regra) throw Error("Preencha a regra e confirme o alcance antes de aprovar.");
+  if(input.acao==="aprovar" && p.fonte){
+   const tribunal=new URL(p.fonte).hostname.endsWith("trf2.jus.br")?"TRF2":"TJRJ";
+   if((input.regra?.tribunal??"TJRJ")!==tribunal)throw Error("O tribunal deve corresponder ao documento oficial.");
+  }
   const antes=await regras(db);
   await db.query(`UPDATE public.painel_cal_propostas SET status=$2,regra=COALESCE($3,regra),revisado_em=now(),revisado_por=$4,justificativa=$5 WHERE id=$1`,[id,{aprovar:"aprovada",rejeitar:"rejeitada",revogar:"revogada"}[input.acao],input.regra??null,autor,input.justificativa]);
   const revisao=(await db.query(`INSERT INTO public.painel_cal_revisoes(proposta_id,acao,regra,justificativa,autor) VALUES($1,$2,$3,$4,$5) RETURNING id`,[id,input.acao,input.regra??p.regra??null,input.justificativa,autor])).rows[0].id;

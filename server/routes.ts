@@ -1,3 +1,4 @@
+import {calendarioPublicacao} from "./calendario-publicacao";
 import {registrarPerfil} from "./perfil";
 import {origemPainel} from "./origem";
 import {registrarChat} from "./chat";
@@ -658,8 +659,11 @@ export async function registerRoutes(
       if (!pub) {
         return res.status(404).json({ erro: "Não encontrado" });
       }
-      // Devolve apenas os campos necessários pra página de leitura
+      const calendario=await calendarioPublicacao(systemPool,pub.processoNumero,pub.siglaTribunal)
+        .then(c=>({feriados:Array.from(c.feriados),suspensoes:Array.from(c.suspensoes)}))
+        .catch(()=>null);
       res.json({
+        calendario,
         id: pub.id,
         processoApelido: pub.processoApelido,
         processoNumero: pub.processoNumero,

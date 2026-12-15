@@ -1,5 +1,5 @@
 import {dataPrazoManual} from "@shared/prazo-manual";
-import {formatarBR as formatarPrazoBR, diaSemanaBR as diaPrazoBR} from "@shared/prazos";
+import {calcularDatasPrazo, calcularFimPrazo, formatarBR as formatarPrazoBR, diaSemanaBR as diaPrazoBR} from "@shared/prazos";
 // Página pública isolada de uma publicação — usada nos links do WhatsApp.
 // Rota: /#/pub/:idToken   (ex.: /#/pub/1234-abc123)
 //
@@ -15,6 +15,7 @@ import { formatarCNJ } from "@/lib/cnj";
 const API_BASE = "";
 
 interface PublicacaoPublica {
+  calendario?: {feriados:string[],suspensoes:string[]}|null;
   id: number;
   processoApelido: string | null;
   processoNumero: string;
@@ -28,12 +29,6 @@ interface PublicacaoPublica {
   prazoTipo: "uteis" | "corridos" | null;
 }
 
-interface Feriado {
-  data: string;
-}
-
-// ---------- helpers de data/texto (versão local, desacoplada do CardPublicacoes) ----------
-
 function formatarData(iso: string): string {
   const s = iso.slice(0, 10);
   const [ano, mes, dia] = s.split("-");
@@ -41,66 +36,6 @@ function formatarData(iso: string): string {
   return `${dia}/${mes}/${ano}`;
 }
 
-function diaSemanaBR(d: Date): string {
-  return ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"][d.getDay()];
-}
-
-function ehDiaUtil(d: Date, feriados: Set<string>): boolean {
-  const dow = d.getDay();
-  if (dow === 0 || dow === 6) return false;
-  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-  return !feriados.has(iso);
-}
-
-function proximoDiaUtil(base: Date, pular: number, feriados: Set<string>): Date {
-  const d = new Date(base);
-  let restam = pular;
-  while (restam > 0) {
-    d.setDate(d.getDate() + 1);
-    if (ehDiaUtil(d, feriados)) restam--;
-  }
-  return d;
-}
-
-function calcularDatasPrazo(
-  dispIso: string,
-  feriados: Set<string>
-): { publicacao: Date; inicio: Date } | null {
-  const s = dispIso.slice(0, 10);
-  const [a, m, dia] = s.split("-").map((x) => parseInt(x, 10));
-  if (!a || !m || !dia) return null;
-  // Date no fuso local, meio-dia pra evitar problema de DST
-  const disp = new Date(a, m - 1, dia, 12, 0, 0);
-  // Publicação = 1º dia útil após a disponibilização
-  const publicacao = proximoDiaUtil(disp, 1, feriados);
-  // Início do prazo = 1º dia útil após a publicação
-  const inicio = proximoDiaUtil(publicacao, 1, feriados);
-  return { publicacao, inicio };
-}
-
-function calcularFimPrazo(
-  inicio: Date,
-  dias: number,
-  tipo: "uteis" | "corridos",
-  feriados: Set<string>
-): Date | null {
-  if (!dias || dias < 1) return null;
-  if (tipo === "uteis") {
-    // Dia 1 = próprio início. Avança (dias-1) dias úteis.
-    return proximoDiaUtil(inicio, dias - 1, feriados);
-  }
-  // Corridos: soma calendário e prorroga se cair em fds/feriado (CPC 224 §1º)
-  const fim = new Date(inicio);
-  fim.setDate(fim.getDate() + (dias - 1));
-  while (!ehDiaUtil(fim, feriados)) {
-    fim.setDate(fim.getDate() + 1);
-  }
-  return fim;
-}
-
-// Limpa entidades HTML básicas do texto (versão simplificada)
 function limparTexto(t: string | null): string {
   if (!t) return "";
   return t
@@ -119,7 +54,7 @@ function limparTexto(t: string | null): string {
 export default function PublicacaoPublica() {
   const [, params] = useRoute<{ idToken: string }>("/pub/:idToken");
   const [pub, setPub] = useState<PublicacaoPublica | null>(null);
-  const [feriados, setFeriados] = useState<Set<string>>(new Set());
+
   const [estado, setEstado] = useState<"carregando" | "ok" | "nao_encontrada" | "erro">(
     "carregando"
   );
@@ -141,12 +76,7 @@ export default function PublicacaoPublica() {
 
     (async () => {
       try {
-        const [respPub, respFer] = await Promise.all([
-          fetch(
-            `${API_BASE}/api/publicacoes/${id}/publica?token=${encodeURIComponent(token)}`
-          ),
-          fetch(`${API_BASE}/api/feriados`),
-        ]);
+        const respPub = await fetch(`${API_BASE}/api/publicacoes/${id}/publica?token=${encodeURIComponent(token)}`);
         if (respPub.status === 404) {
           setEstado("nao_encontrada");
           return;
@@ -157,11 +87,6 @@ export default function PublicacaoPublica() {
         }
         const dados = (await respPub.json()) as PublicacaoPublica;
         setPub(dados);
-        if (respFer.ok) {
-          const jf = await respFer.json();
-          const arr = (jf.items || []) as Feriado[];
-          setFeriados(new Set(arr.map((f) => f.data)));
-        }
         setEstado("ok");
       } catch {
         setEstado("erro");
@@ -203,17 +128,18 @@ export default function PublicacaoPublica() {
     );
   }
 
-  const datasPrazo = calcularDatasPrazo(pub.dataDisponibilizacao, feriados);
+  const feriados = new Set(pub.calendario?.feriados);
+  const suspensoes = new Set(pub.calendario?.suspensoes);
+  const datasPrazo = pub.calendario ? calcularDatasPrazo(pub.dataDisponibilizacao, feriados, suspensoes) : null;
   const cnj = formatarCNJ(pub.processoNumero);
   const texto = limparTexto(pub.texto);
   const anotacao = (pub.anotacao || "").trim();
 
   let fimPrazoStr: string | null = null;
   if (datasPrazo && pub.prazoDias && pub.prazoTipo) {
-    const fim = calcularFimPrazo(datasPrazo.inicio, pub.prazoDias, pub.prazoTipo, feriados);
+    const fim = calcularFimPrazo(datasPrazo.inicio, pub.prazoDias, pub.prazoTipo, feriados, suspensoes);
     if (fim) {
-      const pad = (n: number) => String(n).padStart(2, "0");
-      fimPrazoStr = `${pad(fim.getDate())}/${pad(fim.getMonth() + 1)}/${fim.getFullYear()} (${diaSemanaBR(fim)})`;
+      fimPrazoStr = `${formatarPrazoBR(fim)} (${diaPrazoBR(fim)})`;
     }
   }
 
@@ -249,6 +175,7 @@ export default function PublicacaoPublica() {
             <span className="text-muted-foreground">Disponibilizada em: </span>
             <span>{formatarData(pub.dataDisponibilizacao)}</span>
           </div>
+          {!datasPrazo && <p>Não foi possível calcular o prazo automático. Confira o calendário do tribunal.</p>}
           {datasPrazo && (
             <>
               <div>
@@ -258,7 +185,7 @@ export default function PublicacaoPublica() {
               <div>
                 <span className="text-muted-foreground">Prazo começa em: </span>
                 <span className="font-medium">
-                  {formatarData(datasPrazo.inicio.toISOString())} ({diaSemanaBR(datasPrazo.inicio)})
+                  {formatarData(datasPrazo.inicio.toISOString())} ({diaPrazoBR(datasPrazo.inicio)})
                 </span>
               </div>
             </>
