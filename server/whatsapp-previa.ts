@@ -3,10 +3,10 @@ import {createHash} from 'node:crypto';
 import {z} from 'zod';
 import {envioSchema} from './whatsapp';
 import {comporAviso,linhaAviso,separarCuradoria,type CamposAviso,LIMITE_AVISO} from '../shared/whatsapp-aviso';
-import {montarCalendario,type RegraCalendario} from '../shared/calendario';
+import {calendarioPublicacao} from './calendario-publicacao';
 import {calcularDatasPrazo,calcularFimPrazo,formatarBR} from '../shared/prazos';
 import {dataPrazoManual} from '../shared/prazo-manual';
-import {feriadosParaTribunal} from '../client/src/lib/calendario-forense';
+
 const umaLinha=(max:number)=>z.string().trim().min(1).max(max).refine(s=>!/[\r\n\t]/.test(s),'Use uma única linha.');
 export const envioAvisoSchema=envioSchema.pick({nome:true,telefone:true,consentimento:true}).extend({
  texto:umaLinha(4000),acao:umaLinha(350),curadoria:umaLinha(LIMITE_AVISO),conferido:z.literal(true),versaoModelo:z.literal('aviso10'),
@@ -15,10 +15,8 @@ export const envioAvisoSchema=envioSchema.pick({nome:true,telefone:true,consenti
 type Db={query:(sql:string,values?:any[])=>Promise<any>};
 function cnj(v:string){const n=v.replace(/\D/g,'');return n.length===20?`${n.slice(0,7)}-${n.slice(7,9)}.${n.slice(9,13)}.${n.slice(13,14)}.${n.slice(14,16)}.${n.slice(16)}`:v;}
 export async function prepararAviso(db:Db,pub:any,geradaEm=new Date().toISOString()){
- const baseRows=await db.query("SELECT to_char(data,'YYYY-MM-DD') AS data FROM public.feriados");
- const regras=(await db.query("SELECT regra FROM public.painel_cal_propostas WHERE status='aprovada' ORDER BY revisado_em")).rows.map((r:any)=>r.regra) as RegraCalendario[];
- const n=String(pub.processoNumero||''),sigla=pub.siglaTribunal||(n.replace(/\D/g,'').slice(13,16)==='819'?'TJRJ':null);
- const c=montarCalendario(feriadosParaTribunal(new Set<string>(baseRows.rows.map((r:any)=>r.data)),sigla),regras,n,sigla);
+ const n=String(pub.processoNumero||'');
+ const c=await calendarioPublicacao(db,n,pub.siglaTribunal);
  const dataDisp=(pub.dataDisponibilizacao instanceof Date?pub.dataDisponibilizacao.toISOString():String(pub.dataDisponibilizacao)).slice(0,10);
  const disp=dataPrazoManual(dataDisp);if(!disp)throw Error('Data de disponibilização inválida.');
  const datas=calcularDatasPrazo(dataDisp,c.feriados,c.suspensoes);

@@ -1,7 +1,9 @@
+import { atosOficiais } from "./atos-oficiais";
 import { z } from "zod";
 import { calcularDatasPrazo, calcularFimPrazo } from "./prazos";
 export function dataValida(s: string) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s; }
 export const regraSchema = z.object({
+  tribunal: z.enum(["TJRJ","TRF2"]).optional(),
   ato: z.string().trim().min(3).max(160).transform(s=>s.toUpperCase()),
   motivo: z.string().trim().min(5).max(1500),
   inicio: z.string().refine(dataValida), fim: z.string().refine(dataValida),
@@ -14,17 +16,19 @@ export const regraSchema = z.object({
 });
 export type RegraCalendario = z.infer<typeof regraSchema> & {id?:string; fonte?:string};
 export function tribunalDaPublicacao(numero:string,sigla?:string|null) {
-  if(sigla?.trim()) return sigla.trim().toUpperCase();
-  const n=numero.replace(/\D/g,"");return n.length===20 && n.slice(13,16)==="819" ? "TJRJ":null;
+  const codigo=sigla?.toUpperCase().replace(/[ ._\-]/g,"");
+  if(codigo) return ["JFRJ","SJRJ","JFES","SJES"].includes(codigo)?"TRF2":codigo;
+  const n=numero.replace(/\D/g,"");return n.length===20 ? ({"819":"TJRJ","402":"TRF2","501":"TRT1","826":"TJSP","821":"TJRS"} as Record<string,string>)[n.slice(13,16)]??null:null;
 }
 export function regrasAplicaveis(regras:RegraCalendario[],numero:string,sigla?:string|null) {
   const n=numero.replace(/\D/g,"");
-  if(tribunalDaPublicacao(numero,sigla)!=="TJRJ") return [];
-  return regras.filter(r=>r.alcance==="tribunal" || (n.length===20 && n.slice(-4)===r.origem));
+  const tribunal=tribunalDaPublicacao(numero,sigla);
+  // Registros legados sem tribunal são exclusivamente do TJRJ.
+  return regras.filter(r=>(r.tribunal??"TJRJ")===tribunal && (r.alcance==="tribunal" || (n.length===20 && n.slice(-4)===r.origem)));
 }
 export function montarCalendario(base:Set<string>,regras:RegraCalendario[],numero:string,sigla?:string|null) {
   const feriados=new Set(base),suspensoes=new Set<string>();
-  const aplicaveis=regrasAplicaveis(regras,numero,sigla);
+  const aplicaveis=[...regrasAplicaveis(regras,numero,sigla),...atosOficiais(tribunalDaPublicacao(numero,sigla))];
   for(const r of aplicaveis) {
     if(r.efeito==="informativo") continue;
     for(let d=new Date(r.inicio+"T00:00:00Z");d.toISOString().slice(0,10)<=r.fim;d.setUTCDate(d.getUTCDate()+1)) {
@@ -39,4 +43,23 @@ export function resumoPrazo(pub:{numero:string;sigla?:string|null;disponibilizac
   if(!datas) return null;
   const fim=calcularFimPrazo(datas.inicio,pub.dias,pub.tipo,c.feriados,c.suspensoes);
   return {publicacao:datas.publicacao.toISOString().slice(0,10),inicio:datas.inicio.toISOString().slice(0,10),fim:fim?.toISOString().slice(0,10)??null};
+}
+
+// Exceções que dependem dos autos não modificam datas sem revisão.
+export function alertasPrazo(numero:string,sigla:string|null|undefined,inicio:Date,fim:Date|null){
+  const tribunal=tribunalDaPublicacao(numero,sigla);
+  const de=inicio.toISOString().slice(0,10);
+  const ate=(fim??inicio).toISOString().slice(0,10);
+  const avisos:string[]=[];
+  if(!tribunal || !["TJRJ","TRF2","STJ"].includes(tribunal) || ate>"2027-01-20" || (tribunal==="STJ" && ate>="2026-12-20")){
+    avisos.push("Cobertura parcial do calendário. Confira os atos locais antes de informar o prazo.");
+  }
+  for(const regra of atosOficiais(tribunal)){
+    if(regra.efeito==="informativo" && de<=regra.fim && ate>=regra.inicio){
+      avisos.push("09 a 11/12/2026 · "+regra.ato);
+    }
+  }
+  if(tribunal==="TRF2" && ate>="2026-12-20" && de<="2027-01-20")
+    avisos.push("Suspensão cível do art. 220 do CPC aplicada. Confira se há regime especial.");
+  return avisos.join(" ");
 }

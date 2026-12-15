@@ -6,8 +6,7 @@ export const hash = (v:string|Buffer)=>createHash("sha256").update(v).digest("he
 export function urlOficial(valor:string) {
  const u=new URL(valor);
  const hosts=["www.tjrj.jus.br","portaltj.tjrj.jus.br","www3.tjrj.jus.br"];
- if(u.protocol!=="https:" || u.username || u.password || u.port || !hosts.includes(u.hostname) ||
-   !/^\/(?:documents\/|web\/portal-conhecimento\/|consultadje\/|gedcacheweb\/)/i.test(u.pathname)) throw Error("Use um endereço HTTPS oficial de documento do TJRJ.");
+ if(u.protocol!=="https:" || u.username || u.password || u.port || !((["trf2.jus.br","www.trf2.jus.br"].includes(u.hostname) && /^\/sites\/default\/publico\/.+\.pdf$/i.test(u.pathname)) || (hosts.includes(u.hostname) && /^\/(?:documents\/|web\/portal-conhecimento\/|consultadje\/|gedcacheweb\/)/i.test(u.pathname)))) throw Error("Use um documento oficial do TJRJ ou PDF do TRF2.");
  u.hash="";return u.toString();
 }
 export function linkCaderno(data:string) {
