@@ -375,6 +375,7 @@ export async function registerRoutes(
       resultado: {
         status: r.status,
         erro: r.erro ?? null,
+        esperaSegundos: r.esperaSegundos,
         atualizadoEm: new Date().toISOString(),
       },
     });

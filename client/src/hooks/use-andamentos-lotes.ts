@@ -1,5 +1,5 @@
 import {useAuth} from '@/components/AuthGate';
-import {registrarPausaDatajud,verificarPausaDatajud} from '@/lib/datajud-pausa';
+import {aguardarDatajud,registrarPausaDatajud,verificarPausaDatajud} from '@/lib/datajud-pausa';
 import {useEffect,useRef,useState} from 'react';
 import {novoPlanoAndamentos,planoAndamentosSchema,type PlanoAndamentos} from '@shared/andamentos-lotes';
 import {executarLotesAndamentos} from '@/lib/andamentos-lotes';
@@ -9,6 +9,7 @@ function ler(KEY:string){try{const s=localStorage.getItem(KEY);if(!s)return null
 function salvar(KEY:string,p:PlanoAndamentos){try{localStorage.setItem(KEY,JSON.stringify(p));}catch{throw Error('Não foi possível salvar o progresso neste navegador. A atualização foi pausada.');}}
 export function resumoLotes(p:PlanoAndamentos){return `${p.cursor}/${p.ids.length} consultados · ${p.ok} ok · ${p.naoEncontrado} não encontrados · ${p.segundoGrau} de 2º grau · ${p.erro} erros${p.removidos?` · ${p.removidos} removidos`:''}`;}
 export function useAndamentosLotes(aoParar:()=>void){
+ const [aviso,setAviso]=useState("");
  const KEY=PREFIX+useAuth().user!.uid;
  const[plano,setPlano]=useState<PlanoAndamentos|null>(()=>ler(KEY)),[executando,setExecutando]=useState(false),[erro,setErro]=useState<string|null>(null);
  const busy=useRef(false),stop=useRef(false),mounted=useRef(true);
@@ -21,7 +22,9 @@ export function useAndamentosLotes(aoParar:()=>void){
    const salvo=ler(KEY);const p=ids?novoPlanoAndamentos(ids,modo,crypto.randomUUID()):salvo;
    if(!p)throw Error('Não há atualização salva para retomar.');
    await executarLotesAndamentos(p,{salvar:p=>salvar(KEY,p),progresso:p=>{if(mounted.current)setPlano(p);},parar:()=>stop.current,
-    consultar:async ids=>{const r=await apiRequest('POST','/api/processos/atualizar',{ids},AbortSignal.timeout(45000));const p=await r.json();if(p.pausado)registrarPausaDatajud(p.esperaSegundos);return p;},
+    retomar:(segundos,tentativa,motivo)=>aguardarDatajud(segundos,()=>stop.current||!mounted.current,
+      n=>{if(mounted.current)setAviso(n?retomadaTexto(motivo,n,tentativa):"");}),
+    consultar:async ids=>{verificarPausaDatajud();const r=await apiRequest('POST','/api/processos/atualizar',{ids},AbortSignal.timeout(57000));const p=await r.json();if(p.pausado)registrarPausaDatajud(p.esperaSegundos);return p;},
     esperar:()=>new Promise(r=>setTimeout(r,3000))});
   }
   try{
@@ -31,5 +34,10 @@ export function useAndamentosLotes(aoParar:()=>void){
   finally{busy.current=false;if(mounted.current){setExecutando(false);aoParar();}}
  }
  async function encerrar(){if(busy.current)return;const clear=()=>{localStorage.removeItem(KEY);setPlano(null);setErro(null);};try{if(navigator.locks)await navigator.locks.request('painel-andamentos:lotes',{ifAvailable:true},lock=>{if(!lock)throw Error('Outra aba está atualizando os andamentos. Pause naquela aba antes de encerrar.');clear();});else clear();}catch(e){setErro(e instanceof Error?e.message:'Não foi possível remover o acompanhamento salvo.');}}
- return{plano,executando,erro,executar,pausar:()=>{stop.current=true;},encerrar,pendente:!!plano&&plano.cursor<plano.ids.length};
+ return{aviso,plano,executando,erro,executar,pausar:()=>{stop.current=true;},encerrar,pendente:!!plano&&plano.cursor<plano.ids.length};
+}
+
+export function retomadaTexto(motivo:string,n:number,tentativa:number){
+ const causa=motivo.includes("429")?"Limite de consultas do DataJud atingido":"DataJud temporariamente indisponível";
+ return `${causa}. Nova tentativa ${tentativa} de 2 em ${n}s. Mantenha o painel aberto.`;
 }

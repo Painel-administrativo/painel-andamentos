@@ -97,3 +97,33 @@ try {
   assert.match(diagnostico("HTTP 503"),/indisponível/);
   console.log("PASS: classificação, retenção, histórico limitado e recuperação de andamentos");
 } finally {await testeHistorico.close();}
+
+import {intervaloRetomada,aguardarDatajud} from '../client/src/lib/datajud-pausa';
+assert.equal(intervaloRetomada(1,10,'HTTP 429'),60);
+assert.equal(intervaloRetomada(2,60,'HTTP 503'),120);
+assert.equal(intervaloRetomada(2,240,'HTTP 429'),240);
+assert.equal(intervaloRetomada(1,300,'HTTP 401'),null);
+assert.equal(intervaloRetomada(1,300,'HTTP 403'),null);
+assert.equal(intervaloRetomada(3,60,'HTTP 429'),null);
+assert.equal(await aguardarDatajud(60,()=>true,()=>{}),false);
+const tentativas:number[][]=[],esperas:number[]=[];
+const recuperacao=await executarLotesAndamentos(initial,{
+ consultar:async ids=>{
+  tentativas.push(ids);
+  if(tentativas.length===1)return {pausado:true,esperaSegundos:90,mensagem:"HTTP 429",resultados:[{id:1,status:"ok"}]};
+  if(tentativas.length===2)return {pausado:true,esperaSegundos:60,mensagem:"HTTP 503",resultados:[]};
+  return {resultados:ids.map(id=>({id,status:"ok"}))};
+ },
+ salvar:()=>{},progresso:()=>{},parar:()=>false,
+ retomar:async segundos=>{esperas.push(segundos);return true;}
+});
+assert.equal(recuperacao.ok,7);
+assert.deepEqual(tentativas,[[1,2,3],[2,3,4],[2,3,4],[5,6,7]]);
+assert.deepEqual(esperas,[90,120]);
+let chamadasRetry=0;
+await assert.rejects(()=>executarLotesAndamentos(initial,{
+ consultar:async()=>{chamadasRetry++;return {pausado:true,esperaSegundos:60,mensagem:"HTTP 429",resultados:[]};},
+ salvar:()=>{},progresso:()=>{},parar:()=>false,retomar:async()=>true
+}),/429/);
+assert.equal(chamadasRetry,3);
+console.log("PASS: limite de retomadas, pausa da fonte, cancelamento e retomada parcial");
