@@ -2,7 +2,8 @@ import { VerificacaoAndamentos } from "@/components/VerificacaoAndamentos";
 import {Usuarios} from '@/components/Usuarios';
 import {useAuth} from '@/components/AuthGate';
 import {Contatos} from "@/components/Contatos";
-import {useAndamentosLotes,resumoLotes} from "@/hooks/use-andamentos-lotes";
+import {aguardarDatajud,registrarPausaDatajud,verificarPausaDatajud,intervaloRetomada} from "@/lib/datajud-pausa";
+import {useAndamentosLotes,resumoLotes,retomadaTexto} from "@/hooks/use-andamentos-lotes";
 import { RelatoriosEscritorios } from "@/components/RelatoriosEscritorios";
 import { CalendarioSuspensoes } from "@/components/CalendarioSuspensoes";
 import { HistoricoDjen } from "@/components/HistoricoDjen";
@@ -106,13 +107,32 @@ export default function Home() {
   const soPendentes = modoAtualizar === "pendentes";
   const so2oGrau = modoAtualizar === "2ograu";
 
+  const pararIndividual=useRef(false);
+  const individualAtiva=useRef(false);
+  const [avisoIndividual,setAvisoIndividual]=useState("");
+  useEffect(()=>()=>{pararIndividual.current=true;},[]);
   async function handleAtualizarEste(id: number, apelido: string) {
     if(atualizando){toast({title:"Atualização em lotes em andamento",description:"Aguarde ou pause a sequência antes de consultar individualmente."});return;}
+    if(individualAtiva.current){toast({title:"Aguarde a consulta atual ou cancele a espera."});return;}
+    individualAtiva.current=true;
+    pararIndividual.current=false;
     setAtualizandoIds((prev) => new Set(prev).add(id));
     try {
-      const resp = await apiRequest("POST", `/api/processos/${id}/atualizar`, {});
-      const data = await resp.json();
-      queryClient.invalidateQueries({ queryKey: ["/api/processos"] });
+      let data;
+      for(let tentativa=1; ;tentativa++){
+        verificarPausaDatajud();
+        const resp = await apiRequest("POST", `/api/processos/${id}/atualizar`, {},AbortSignal.timeout(57000));
+        data = await resp.json();
+        queryClient.invalidateQueries({ queryKey: ["/api/processos"] });
+        const pausa=data?.resultado?.esperaSegundos;
+        if(!pausa || pararIndividual.current)break;
+        registrarPausaDatajud(pausa);
+        const motivo=data.resultado.erro||"";
+        const segundos=intervaloRetomada(tentativa,pausa,motivo);
+        if(segundos===null)break;
+        if(!await aguardarDatajud(segundos,()=>pararIndividual.current,
+          n=>setAvisoIndividual(n?retomadaTexto(motivo,n,tentativa):"")))return;
+      }
       const status = data?.resultado?.status;
       if (status === "ok") {
         toast({ title: "Atualizado", description: apelido });
@@ -137,6 +157,7 @@ export default function Home() {
     } catch (e: any) {
       toast({ title: "Falha ao atualizar", description: e?.message, variant: "destructive" });
     } finally {
+      individualAtiva.current=false;
       setAtualizandoIds((prev) => {
         const next = new Set(prev);
         next.delete(id);
@@ -502,7 +523,7 @@ export default function Home() {
             </Button>
             {atualizando&&<Button variant="outline" onClick={lotes.pausar}>Pausar após este lote</Button>}
             {!atualizando&&lotes.pendente&&<Button variant="outline" onClick={lotes.encerrar}>Encerrar acompanhamento</Button>}
-            {!atualizando&&!lotes.pendente&&!!lotes.plano?.falhas.length&&<Button variant="outline" onClick={()=>lotes.executar(lotes.plano!.falhas,"falhas")}>Reconsultar erros ({lotes.plano.falhas.length})</Button>}
+            {!atualizando&&!atualizandoIds.size&&!lotes.pendente&&!!lotes.plano?.falhas.length&&<Button variant="outline" onClick={()=>lotes.executar(lotes.plano!.falhas,"falhas")}>Reconsultar erros ({lotes.plano.falhas.length})</Button>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -527,6 +548,10 @@ export default function Home() {
         {lotes.plano&&<div className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-3.5 text-sm" role="status" aria-live="polite">
           <p>{atualizando?"Atualizando em lotes de até 3 processos":lotes.pendente?"Atualização pausada — retome neste navegador":lotes.plano.erro?"Consulta encerrada com falhas — confira os erros":"Consulta encerrada"} · {resumoLotes(lotes.plano)}</p>
           <p className="text-muted-foreground">Seleção fixada no início ({lotes.plano.modo}). Mantenha a página aberta durante a consulta. Os resultados de cada lote são gravados; pausar ou encerrar não os apaga.</p>
+        </div>}
+        {(lotes.aviso||avisoIndividual)&&<div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm">
+          <span>{lotes.aviso||avisoIndividual}</span>
+          <Button variant="outline" size="sm" onClick={()=>{if(avisoIndividual)pararIndividual.current=true;else lotes.pausar();}}>Cancelar espera</Button>
         </div>}
         {lotes.erro&&<p className="mb-4 text-sm text-destructive" role="alert">{lotes.erro}</p>}
 

@@ -5,7 +5,7 @@ import type {DatajudSource} from '../shared/schema';
 import {TAMANHO_LOTE_ANDAMENTOS,type ResultadoAndamento} from '../shared/andamentos-lotes';
 export type ConsultaAndamento={status:'ok'|'nao_encontrado'|'erro';dados?:DatajudSource;erro?:string;esperaSegundos?:number};
 const endpoints:Record<string,string>={TJRJ:'api_publica_tjrj',TRF2:'api_publica_trf2',TRT1:'api_publica_trt1',TJSP:'api_publica_tjsp',TJRS:'api_publica_tjrs'};
-export async function consultarFonteAndamentos(numero:string,tribunal:string,key:string,transport:typeof fetch=fetch,timeout=12000):Promise<ConsultaAndamento>{
+export async function consultarFonteAndamentos(numero:string,tribunal:string,key:string,transport:typeof fetch=fetch,timeout=16000):Promise<ConsultaAndamento>{
  const n=numero.replace(/\D/g,'');if(n.length!==20)return{status:'erro',erro:'Número processual inválido.'};
  const endpoint=endpoints[tribunal];if(!endpoint)return{status:'erro',erro:'Tribunal não suportado.'};
  try{
