@@ -23,7 +23,14 @@ export interface Processo {
   vistoClicadoEm: string | null;
 }
 
+export interface TentativaDatajud {
+  em: string;
+  status: string;
+  erro: string | null;
+}
 export interface Snapshot {
+  consultasAnteriores?: TentativaDatajud[];
+  ultimoSucessoEm?: string | null;
   id: number;
   processoId: number;
   consultadoEm: string; // ISO 8601

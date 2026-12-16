@@ -55,6 +55,8 @@ interface ProcessoRow {
 }
 
 interface SnapshotRow {
+  consultas_anteriores?: Snapshot["consultasAnteriores"];
+  ultimo_sucesso_em?: string | null;
   id: number;
   processo_id: number;
   consultado_em: string;
@@ -80,6 +82,8 @@ function mapSnapshot(r: SnapshotRow): Snapshot {
     id: r.id,
     processoId: r.processo_id,
     consultadoEm: r.consultado_em,
+    consultasAnteriores: r.consultas_anteriores ?? [],
+    ultimoSucessoEm: r.status === "ok" ? r.consultado_em : r.ultimo_sucesso_em ?? null,
     status: r.status,
     erro: r.erro,
     // Mantém compat com o tipo antigo (era string do SQLite)
@@ -234,7 +238,7 @@ export class PgStorage implements IStorage {
          FROM processos ORDER BY id ASC`
       ),
       pool.query<SnapshotRow>(
-        `SELECT id, processo_id, consultado_em, status, erro, dados_json
+        `SELECT id, processo_id, consultado_em, status, erro, dados_json, consultas_anteriores, ultimo_sucesso_em
          FROM snapshots`
       ),
     ]);
@@ -596,8 +600,16 @@ export class PgStorage implements IStorage {
          consultado_em = EXCLUDED.consultado_em,
          status = EXCLUDED.status,
          erro = EXCLUDED.erro,
-         dados_json = CASE WHEN EXCLUDED.status='erro' THEN COALESCE(snapshots.dados_json,EXCLUDED.dados_json) ELSE EXCLUDED.dados_json END
-       RETURNING id, processo_id, consultado_em, status, erro, dados_json`,
+         consultas_anteriores = (jsonb_build_array(jsonb_build_object(
+           'em', snapshots.consultado_em, 'status', snapshots.status, 'erro', left(snapshots.erro, 350)
+         )) || snapshots.consultas_anteriores) - 14,
+         ultimo_sucesso_em = CASE
+           WHEN EXCLUDED.status='ok' THEN EXCLUDED.consultado_em
+           WHEN snapshots.status='ok' THEN snapshots.consultado_em
+           ELSE snapshots.ultimo_sucesso_em END,
+         dados_json = CASE WHEN EXCLUDED.status='ok' THEN EXCLUDED.dados_json
+                           ELSE snapshots.dados_json END
+       RETURNING id, processo_id, consultado_em, status, erro, dados_json, consultas_anteriores, ultimo_sucesso_em`,
       [
         processoId,
         data.status,

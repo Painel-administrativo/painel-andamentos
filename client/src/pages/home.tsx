@@ -1,3 +1,4 @@
+import { VerificacaoAndamentos } from "@/components/VerificacaoAndamentos";
 import {Usuarios} from '@/components/Usuarios';
 import {useAuth} from '@/components/AuthGate';
 import {Contatos} from "@/components/Contatos";
@@ -529,6 +530,12 @@ export default function Home() {
         </div>}
         {lotes.erro&&<p className="mb-4 text-sm text-destructive" role="alert">{lotes.erro}</p>}
 
+        {aba==="painel" && !erroProcessos && !isLoading && processos.length>0 &&
+          <VerificacaoAndamentos processos={processos}
+            bloqueado={atualizando || atualizandoIds.size>0 || recarregandoProcessos}
+            pendente={lotes.pendente}
+            consultar={(ids,modo)=>lotes.executar(ids,modo)}
+            recarregar={()=>void recarregarProcessos()}/>}
         <div hidden={aba !== "logs"}><HistoricoDjen /></div>
 
         {/* Aba "Publicações" — substitui a tabela toda */}
