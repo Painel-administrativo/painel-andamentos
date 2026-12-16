@@ -1,7 +1,7 @@
 {
-  "name": "PRAZZO | Processos, publicações e prazos",
+  "name": "PRAZZO | Gestão processual",
   "short_name": "PRAZZO",
-  "description": "Acompanhe andamentos no TJRJ, TJSP, TJRS, TRF2 e TRT1. Consulte publicações do DJEN e calcule prazos em um só painel.",
+  "description": "Processos, publicações e prazos em um só lugar.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
