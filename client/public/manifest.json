@@ -1,7 +1,7 @@
 {
-  "name": "Painel de Andamentos",
-  "short_name": "Andamentos",
-  "description": "Acompanhamento processual TJRJ e TRF2 via Datajud/CNJ",
+  "name": "PRAZZO | Processos, publicações e prazos",
+  "short_name": "PRAZZO",
+  "description": "Acompanhe andamentos no TJRJ, TJSP, TJRS, TRF2 e TRT1. Consulte publicações do DJEN e calcule prazos em um só painel.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
