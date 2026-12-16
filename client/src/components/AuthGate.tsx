@@ -1,3 +1,4 @@
+import Apresentacao from "@/pages/Apresentacao";
 import { Empresa } from "./Empresa";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -40,12 +41,37 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [cadastro, setCadastro] = useState(false);
+  const [cadastro, setCadastro] = useState(location.hash==="#/cadastro");
+  const [apresentar,setApresentar]=useState(location.hash==="#/conhecer");
+  const [inicio,setInicio]=useState(()=>!matchMedia("(display-mode: standalone)").matches &&
+    !new URLSearchParams(location.search).has("login") && !new URLSearchParams(location.search).has("stripe") &&
+    ["","#/","#/conhecer"].includes(location.hash));
   const [aviso, setAviso] = useState("");
   const [confirmacao, setConfirmacao] = useState("");
   const epoch = useRef(0);
   const identity=useRef<string|null>(null);
   const form = useForm({ resolver: zodResolver(loginInput), defaultValues: { email: "", password: "" } });
+  useEffect(()=>{
+    function navegar(){
+      setApresentar(location.hash==="#/conhecer");
+      if(identity.current && ["#/cadastro","#/entrar"].includes(location.hash)){
+        location.replace("#/");
+        return;
+      }
+      setInicio(["","#/","#/conhecer"].includes(location.hash));
+      setCadastro(location.hash==="#/cadastro");
+      setError("");setAviso("");setConfirmacao("");
+      form.setValue("password","");
+      window.scrollTo(0,0);
+    }
+    window.addEventListener("hashchange",navegar);
+    return ()=>window.removeEventListener("hashchange",navegar);
+  },[form]);
+  function voltarAoPainel(){
+    if(["#/cadastro","#/entrar"].includes(location.hash)){
+      history.replaceState(null,"",location.pathname+"#/");
+    }
+  }
   const clear = useCallback(() => {
     epoch.current++;
     setSession(null);identity.current=null;
@@ -60,10 +86,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       const data = await res.json();
       if (generation !== epoch.current) return;
       if (data.authenticated) {
+        voltarAoPainel();
         if(identity.current!==data.uid){void queryClient.cancelQueries();queryClient.clear();}
         identity.current=data.uid;setSession(data);
       }
-      else clear();
+      else { if(identity.current)setInicio(false); clear(); }
     } catch {
       if (generation === epoch.current) { clear(); setError("Não foi possível conferir sua sessão. Tente novamente."); }
     } finally { setLoading(false); }
@@ -82,7 +109,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     if (result === "failed") setError("Não foi possível concluir o acesso. Tente novamente com o Google. Se sua conta estiver bloqueada, procure a administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
-    const expired = () => { clear(); setError("Sua sessão terminou. Entre novamente."); setLoading(false); };
+    const expired = () => { setInicio(false); clear(); setError("Sua sessão terminou. Entre novamente."); setLoading(false); };
     window.addEventListener("auth-expired", expired);
     window.addEventListener("focus", check);
     return () => { window.removeEventListener("auth-expired", expired); window.removeEventListener("focus", check); };
@@ -106,7 +133,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         return;
       }
       const result = await (await apiRequest("POST", "/api/auth/password", value)).json();
-      clear(); identity.current=result.uid;setSession(result); form.reset();
+      voltarAoPainel(); clear(); identity.current=result.uid;setSession(result); form.reset();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); form.setValue("password", ""); setConfirmacao(""); }
   }
@@ -120,7 +147,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
   async function logout() {
     setBusy(true);
-    try { await apiRequest("POST", "/api/auth/logout", {}); clear(); setError(""); }
+    try { await apiRequest("POST", "/api/auth/logout", {}); setInicio(false); clear(); setError(""); }
     catch { setError("Não foi possível sair. Tente novamente antes de deixar o dispositivo."); }
     finally { setBusy(false); }
   }
@@ -130,6 +157,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <span className="text-sm">Conferindo acesso…</span>
     </div>
   </main>;
+  if (apresentar) return <Apresentacao/>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     <div className="flex min-h-screen min-h-dvh flex-col app-backdrop">
       {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
@@ -137,7 +165,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <Empresa />
     </div>
   </AuthContext.Provider>;
-  return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop"><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
+  if (inicio && !aviso && !error) return <Apresentacao/>;
+  return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop"><a className="mx-auto mt-4 text-sm text-primary underline" href="#/conhecer">Voltar à apresentação</a><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
     <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)]">
     <div className="hidden lg:block space-y-8 pr-6">
       <div className="flex items-center gap-3"><BrandMark size={48} /><div>
@@ -147,7 +176,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         Seus processos, publicações e prazos <span className="bg-gradient-to-r from-primary to-blue-600 bg-clip-text text-transparent dark:to-blue-400">em um só lugar.</span>
       </h2>
       <ul className="space-y-4 text-muted-foreground">
-        {([[Scale,"Andamentos consultados no Datajud do CNJ, com atualização diária"],[Bell,"Publicações do DJEN destacadas assim que saem"],[CalendarClock,"Calendário forense e suspensões para não perder prazos"]] as const).map(([Icone,texto])=>
+        {([[Scale,"Consulta de andamentos pelo DataJud do CNJ"],[Bell,"Consulta diária às publicações do DJEN"],[CalendarClock,"Calendário forense e suspensões para não perder prazos"]] as const).map(([Icone,texto])=>
           <li key={texto} className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-accent text-primary"><Icone className="h-[18px] w-[18px]" /></span><span className="pt-1.5">{texto}</span></li>)}
       </ul>
     </div>
