@@ -6,7 +6,7 @@ export async function checkResponse(res: Response) {
   if (res.status === 401) window.dispatchEvent(new Event("auth-expired"));
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || body.erro || body.message || `Falha na solicitação (${res.status}).`);
+    throw Object.assign(new Error(body.error || body.erro || body.message || `Falha na solicitação (${res.status}).`), {status:res.status});
   }
 }
 export async function apiRequest(method: string, url: string, data?: unknown, signal?: AbortSignal): Promise<Response> {

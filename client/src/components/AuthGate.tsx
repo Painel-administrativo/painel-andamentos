@@ -47,6 +47,13 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     !new URLSearchParams(location.search).has("login") && !new URLSearchParams(location.search).has("stripe") &&
     ["","#/","#/conhecer"].includes(location.hash));
   const [aviso, setAviso] = useState("");
+  const enviando=useRef(false);
+  const [pausa,setPausa]=useState(0);
+  useEffect(()=>{
+    if(!pausa)return;
+    const timer=setTimeout(()=>setPausa(0),Math.max(0,pausa-Date.now()));
+    return ()=>clearTimeout(timer);
+  },[pausa]);
   const [confirmacao, setConfirmacao] = useState("");
   const epoch = useRef(0);
   const identity=useRef<string|null>(null);
@@ -121,21 +128,27 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     return () => { clearInterval(interval); clearTimeout(timer); };
   }, [session, check, clear]);
   async function passwordLogin(value: { email: string; password: string }) {
-    setBusy(true); setError("");
+    if(enviando.current || (cadastro && pausa>Date.now()))return;
+    enviando.current=true;
+    setBusy(true); setError(""); setAviso("");
     try {
       if (cadastro) {
         const dados=signupInput.safeParse(value);
         if(!dados.success){setError("A senha deve ter entre 10 e 256 caracteres.");return;}
         if(confirmacao!==value.password){setError("As senhas não coincidem.");return;}
         await apiRequest("POST","/api/auth/signup",dados.data);
+        setPausa(Date.now()+60000);
         setCadastro(false);
         setAviso("Se o endereço estiver disponível, você receberá um link de confirmação. Confira também o spam. Depois, entre com sua senha. Se já tiver conta, use o método de acesso original.");
         return;
       }
       const result = await (await apiRequest("POST", "/api/auth/password", value)).json();
       voltarAoPainel(); clear(); identity.current=result.uid;setSession(result); form.reset();
-    } catch (e) { setError((e as Error).message); }
-    finally { setBusy(false); form.setValue("password", ""); setConfirmacao(""); }
+    } catch (e) {
+      if(cadastro && (e as {status?:number}).status===429)setPausa(Date.now()+60000);
+      setError((e as Error).message);
+    }
+    finally { enviando.current=false; setBusy(false); form.setValue("password", ""); setConfirmacao(""); }
   }
   async function googleLogin() {
     setBusy(true); setError("");
@@ -201,7 +214,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
           <label className="block text-sm font-medium" htmlFor="confirmar-senha">Confirme a senha</label>
           <Input id="confirmar-senha" type="password" autoComplete="new-password" required value={confirmacao} onChange={e=>setConfirmacao(e.target.value)}/>
         </div>}
-        <Button className="w-full min-h-10" variant="outline" type="submit" disabled={busy} data-testid="button-login">{busy ? "Aguarde…" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
+        <Button className="w-full min-h-10" variant="outline" type="submit" disabled={busy || (cadastro && !!pausa)} data-testid="button-login">{busy ? "Aguarde…" : cadastro && pausa ? "Aguarde antes de solicitar outro link" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
       </form></Form>
       {error && <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
       <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>

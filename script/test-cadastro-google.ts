@@ -61,12 +61,14 @@ await once(server,'listening');
 const root='http://127.0.0.1:'+(server.address() as any).port+'/api/auth/';
 const original=globalThis.fetch;
 let envios=0;
+let limitado=false;
 globalThis.fetch=async(url,init)=>{
  const alvo=new URL(String(url));
  assert.equal(alvo.hostname,'provider.test');
  assert.equal(alvo.pathname,'/auth/v1/signup');
  assert.equal(alvo.searchParams.get('redirect_to'),origin+'/api/auth/confirmar-email');
  envios++;
+ if(limitado)return Response.json({msg:"email rate limit exceeded",error_code:"over_email_send_rate_limit"},{status:429});
  return Response.json({id:randomUUID(),email:'conta@example.org',identities:[]});
 };
 try{
@@ -79,6 +81,12 @@ try{
  assert.equal(r.status,202);assert.deepEqual(await r.json(),{ok:true});
  assert.equal(r.headers.get('set-cookie'),null);
  assert.equal(envios,1);
+ limitado=true;
+ const limite=await enviar();
+ assert.equal(limite.status,429);
+ assert.match((await limite.json()).error,/limitou os envios/);
+ assert.equal(limite.headers.get("set-cookie"),null);
+ assert.equal(envios,2);
  const redirect=await original(root+'confirmar-email?code=simulado',{redirect:'manual'});
  assert.equal(redirect.headers.get('location'),origin+'/?login=email');
  assert.equal(redirect.headers.get('set-cookie'),null);
