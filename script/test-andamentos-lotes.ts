@@ -57,3 +57,8 @@ try{
  assert.equal((await post('/api/processos/atualizar-2ograu',{})).status,400);
  console.log('PASS: batches of three, persistent pause/resume, fixed selection, errors-only plan, interrupted/unacknowledged/malformed responses do not advance, bounded source timeout, invalid responses stay inconclusive, deleted IDs, save failures, legacy bulk rejection and no full snapshot loading.');
 }finally{server.close();server.closeAllConnections();}
+
+import { autorizacaoDatajud } from "../server/datajud-acesso";
+assert.equal(autorizacaoDatajud(" APIKey exemplo "), "APIKey exemplo");
+assert.equal(autorizacaoDatajud("exemplo"), "APIKey exemplo");
+assert.match(autorizacaoDatajud(""), /^APIKey [A-Za-z0-9+/]+={0,2}$/);
