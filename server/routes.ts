@@ -59,12 +59,7 @@ function validarToken(id: number, token: string): boolean {
   return diff === 0;
 }
 
-// Chave PUBLICA compartilhada, publicada pelo próprio CNJ (não é segredo do usuário):
-// https://datajud-wiki.cnj.jus.br/api-publica/acesso/#api-key
-// Valor preservado do repositório público existente; integração Twilio não o altera.
-const DATAJUD_APIKEY =
-  "APIKey cDZHYzlZa0JadVREZDJCendQbXY6SkJlTzNjLV9TRENyQk1RdnFKZGRQdw==";
-
+import { autorizacaoDatajud } from "./datajud-acesso";
 function normalizarNumero(numero: string): string { return (numero || "").replace(/[^\d]/g, ""); }
 
 // Detecta processos com "cara" de 2º grau (código de órgão julgador "0000",
@@ -90,7 +85,7 @@ function inferirTribunal(numero20: string): string | null {
 }
 
 async function consultarDatajud(numero:string,tribunal:string){
-  return consultarFonteAndamentos(numero,tribunal,DATAJUD_APIKEY);
+  return consultarFonteAndamentos(numero,tribunal,autorizacaoDatajud());
 }
 
 export async function registerRoutes(
@@ -354,7 +349,7 @@ export async function registerRoutes(
     // até 3 tentativas se der erro ou nao_encontrado
     for (let tentativa = 0; tentativa < 3; tentativa++) {
       r = await consultarDatajud(p.numero, p.tribunal);
-      if (r.status === "ok") break;
+      if (r.status === "ok" || r.esperaSegundos) break;
       // aguarda antes de tentar de novo (backoff simples)
       if (tentativa < 2) await new Promise((r) => setTimeout(r, 1500));
     }
