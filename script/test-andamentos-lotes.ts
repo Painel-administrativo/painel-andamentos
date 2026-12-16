@@ -62,3 +62,38 @@ import { autorizacaoDatajud } from "../server/datajud-acesso";
 assert.equal(autorizacaoDatajud(" APIKey exemplo "), "APIKey exemplo");
 assert.equal(autorizacaoDatajud("exemplo"), "APIKey exemplo");
 assert.match(autorizacaoDatajud(""), /^APIKey [A-Za-z0-9+/]+={0,2}$/);
+
+import {PGlite} from "@electric-sql/pglite";
+import {readFileSync as lerArquivo} from "node:fs";
+import {diagnostico,verificarAndamentos} from "../shared/verificacao-andamentos";
+const testeHistorico = new PGlite();
+try {
+  await testeHistorico.exec(`CREATE TABLE snapshots(
+    id serial primary key, processo_id bigint unique, consultado_em timestamptz,
+    status text, erro text, dados_json jsonb);
+    INSERT INTO snapshots(processo_id,consultado_em,status,dados_json)
+      VALUES(1,'2026-12-01T11:00:00Z','ok','{"numeroProcesso":"123"}');`);
+  const migracao=lerArquivo("scripts/historico-andamentos.sql","utf8");
+  await testeHistorico.exec(migracao);
+  await testeHistorico.exec(migracao);
+  const gravar=lerArquivo("server/storage.ts","utf8").split("`INSERT INTO snapshots ")[1].split("`")[0];
+  for(let i=0;i<18;i++){
+    const r=await testeHistorico.query<any>("INSERT INTO snapshots "+gravar,[1,i===1?"nao_encontrado":"erro","HTTP 401",null]);
+    const linha=r.rows[0];
+    assert.equal(linha.dados_json.numeroProcesso,"123");
+    assert.equal(linha.ultimo_sucesso_em.toISOString(),"2026-12-01T11:00:00.000Z");
+    assert.equal(linha.consultas_anteriores.length,Math.min(14,i+1));
+  }
+  const recuperada=await testeHistorico.query<any>("INSERT INTO snapshots "+gravar,[1,"ok",null,'{"numeroProcesso":"123","grau":"G2"}']);
+  assert.equal(recuperada.rows[0].dados_json.grau,"G2");
+  assert.equal(recuperada.rows[0].consultas_anteriores[0].status,"erro");
+  const ver=verificarAndamentos(["ok","erro","nao_encontrado","2o_grau",null].map((status,i)=>({
+    id:i+1,snapshot:status?{status,consultasAnteriores:i===0?recuperada.rows[0].consultas_anteriores:[]}:null
+  })) as any);
+  assert.deepEqual(ver.totais,{ok:1,erro:1,nao_encontrado:1,"2o_grau":1,pendente:1});
+  assert.equal(ver.itens[0].historico.length,15);
+  assert.equal(ver.itens[0].recuperado,true);
+  assert.match(diagnostico("HTTP 401"),/recusado/);
+  assert.match(diagnostico("HTTP 503"),/indisponível/);
+  console.log("PASS: classificação, retenção, histórico limitado e recuperação de andamentos");
+} finally {await testeHistorico.close();}

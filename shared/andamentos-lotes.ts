@@ -1,6 +1,6 @@
 import {z} from 'zod';
 export const TAMANHO_LOTE_ANDAMENTOS=3;
-export const modoAndamentos=z.enum(['todos','pendentes','2ograu','falhas']);
+export const modoAndamentos=z.enum(['todos','pendentes','2ograu','falhas','selecao']);
 export const resultadoAndamento=z.object({id:z.number().int().positive().safe(),status:z.enum(['ok','nao_encontrado','erro','2o_grau','removido']),erro:z.string().nullable().optional()});
 export type ResultadoAndamento=z.infer<typeof resultadoAndamento>;
 const idsSchema=z.array(z.number().int().positive().safe()).min(1).max(10000).refine(v=>new Set(v).size===v.length);
