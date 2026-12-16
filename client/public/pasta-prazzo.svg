@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 540" fill="none">
+<defs>
+ <linearGradient id="face" x1="0" y1="0" x2=".86" y2="1"><stop stop-color="#28a79b"/><stop offset=".58" stop-color="#087c76"/><stop offset="1" stop-color="#075450"/></linearGradient>
+ <linearGradient id="page" x2=".4" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9e4d5"/></linearGradient>
+ <linearGradient id="gold"><stop stop-color="#9e662f"/><stop offset=".32" stop-color="#f6d188"/><stop offset=".62" stop-color="#ffe6a5"/><stop offset="1" stop-color="#ae7234"/></linearGradient>
+ <linearGradient id="pen"><stop stop-color="#092a34"/><stop offset=".32" stop-color="#335969"/><stop offset=".57" stop-color="#102e39"/><stop offset="1" stop-color="#011e28"/></linearGradient>
+ <filter id="shadow" x="-50%" y="-50%" width="210%" height="230%"><feDropShadow dx="3" dy="15" stdDeviation="14" flood-color="#103e36" flood-opacity=".23"/></filter>
+ <filter id="small" x="-60%" y="-40%" width="230%" height="205%"><feDropShadow dx="1" dy="5" stdDeviation="5" flood-color="#172a27" flood-opacity=".22"/></filter>
+ <filter id="grain"><feTurbulence baseFrequency=".82" numOctaves="3" stitchTiles="stitch"/></filter>
+ <path id="folder" d="M69 204Q69 188 85 188H215Q225 188 232 198L247 216Q252 223 262 223H460Q474 223 474 238L468 426Q468 441 451 441H96Q80 441 80 426Z"/>
+ <path id="star" d="M0-23Q2-2 20 0Q2 2 0 23Q-2 2-20 0Q-2-2 0-23"/>
+ <g id="ring" filter="url(#small)"><circle r="6" fill="#472c1b"/><rect x="-3.8" y="-26" width="7.6" height="29" rx="3.8" fill="url(#gold)"/></g>
+ <g id="week" fill="#becfc8"><circle r="4"/><circle cx="22" r="4"/><circle cx="44" r="4"/><circle cx="66" r="4"/><circle cx="88" r="4"/><circle cx="110" r="4"/><circle cx="132" r="4"/></g>
+</defs>
+<circle cx="308" cy="269" r="226" fill="#ddefe8"/>
+<circle cx="308" cy="269" r="251" stroke="#abcfc0" stroke-dasharray="2 7" stroke-width="1.5"/>
+<g transform="rotate(-9 285 280)">
+ <path d="M80 423L67 158Q67 139 86 139H451Q472 139 472 159L468 423Z" fill="#075454" filter="url(#shadow)"/>
+ <rect x="112" y="77" width="302" height="294" rx="10" fill="#ebbd72" transform="rotate(-6 263 224)"/>
+ <rect x="128" y="65" width="308" height="279" rx="9" fill="#fcf7e8" transform="rotate(6 282 203)" filter="url(#small)"/>
+ <g transform="rotate(1 278 210)" filter="url(#small)">
+  <rect x="125" y="49" width="300" height="310" rx="9" fill="url(#page)"/>
+  <path d="M369 49v40q0 13 12 13h44" fill="#dbdfd1"/>
+  <path d="M369 49l56 53V49Z" fill="#f7f5ea"/>
+  <g stroke="#247870" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2">
+   <path d="M187 80v49m-15 2h30m-43-36 28-7 28 7m-56 1-11 20h22zm56 0-11 20h22z"/>
+   <path d="M148 116q11 17 22 0m34 0q11 17 22 0" fill="#247870"/>
+  </g>
+  <path d="M250 97h87m-87 17h57" stroke="#345864" stroke-width="7" stroke-linecap="round"/>
+  <path d="M156 155h225m-225 19h192m-192 19h238m-238 19h192" stroke="#b6c4be" stroke-width="5" stroke-linecap="round"/>
+  <path d="M239 172h96" stroke="#f7c772" stroke-opacity=".66" stroke-width="13"/>
+ </g>
+ <use href="#folder" fill="url(#face)" filter="url(#small)"/>
+ <use href="#folder" fill="#fff" filter="url(#grain)" opacity=".058" style="clip-path:url(#clip)"/>
+ <clipPath id="clip"><use href="#folder"/></clipPath>
+ <use href="#folder" stroke="#67c7af" stroke-width="1.5"/>
+ <path d="M87 211l9 203q0 11 12 11h338" stroke="#90cfb4" stroke-dasharray="4 4" opacity=".7"/>
+ <g stroke="#e0f7e7" stroke-width="5" stroke-linecap="round"><rect x="128" y="288" width="62" height="62" rx="13"/><path d="M144 305h30m-30 14h30m-30 14h18"/></g>
+ <path d="M143 75V39a11 11 0 0 1 22 0v49a7 7 0 0 1-14 0V53" stroke="url(#gold)" stroke-width="5" stroke-linecap="round" filter="url(#small)"/>
+</g>
+<g transform="translate(310 303) rotate(7 100 88)" filter="url(#shadow)">
+ <rect x="0" y="10" width="203" height="170" rx="16" fill="#c0b9a4"/>
+ <rect y="5" width="203" height="170" rx="16" fill="#ece7d9"/>
+ <rect width="203" height="170" rx="16" fill="#fffcf5"/>
+ <path d="M0 48V16Q0 0 16 0H187Q203 0 203 16V48Z" fill="#123942"/>
+ <use href="#ring" x="37" y="18"/><use href="#ring" x="80" y="18"/><use href="#ring" x="123" y="18"/><use href="#ring" x="166" y="18"/>
+ <use href="#week" x="35" y="72"/><use href="#week" x="35" y="94"/><use href="#week" x="35" y="116"/><use href="#week" x="35" y="138"/>
+ <circle cx="123" cy="116" r="16" fill="#07867b"/><path d="m116 116 5 5 9-11" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+ <circle cx="57" cy="94" r="5" fill="#db9840"/>
+</g>
+<g transform="translate(552 117) rotate(24)" filter="url(#small)">
+ <rect x="-14" width="28" height="167" rx="12" fill="url(#pen)"/><rect x="-15" y="65" width="30" height="8" fill="url(#gold)"/>
+ <rect x="-14" y="151" width="28" height="9" fill="url(#gold)"/>
+ <path d="M-9 161H9L13 185 0 216-13 185Z" fill="url(#gold)"/>
+ <path d="M0 189v27" stroke="#644921" stroke-width="1.5"/><circle cy="187" r="3" fill="#403522"/>
+ <rect x="3" y="9" width="6" height="49" rx="3" fill="url(#gold)"/>
+</g>
+<use href="#star" x="71" y="120" fill="#e4a447"/><use href="#star" x="563" y="299" fill="#e4a447"/>
+<use href="#star" transform="translate(484 62) scale(.65)" fill="#288578"/>
+</svg>

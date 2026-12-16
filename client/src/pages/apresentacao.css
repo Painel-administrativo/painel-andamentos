@@ -1,0 +1,75 @@
+.pz{--ink:#102f38;--jade:#00796c;--soft:#486169;color:var(--ink);background:#faf9f4;font:16px/1.6 "Plus Jakarta Sans",Arial,sans-serif}
+.pz-wrap{width:min(1152px,89%);margin:auto}
+.pz-top,.pz-top nav,.pz-logo,.pz-login,.pz-actions,.pz-actions button,.pz .pz-cta,.pz-fine,.pz li,.pz-label,.pz summary{display:flex;align-items:center}
+.pz-top{height:88px;justify-content:space-between;border-bottom:1px solid #163e3b20}
+.pz-logo{gap:11px;font-weight:800;letter-spacing:-1px;font-size:24px}
+.pz-logo span{background:var(--jade);color:#fff;padding:6px;border-radius:12px}
+.pz-top nav{gap:38px}
+.pz-top nav,.pz-login,.pz-actions{font-size:14px;font-weight:650}
+.pz button:hover,.pz summary:hover{color:var(--jade)}
+.pz-login{gap:12px;border:1px solid #006f62;border-radius:10px;padding:9px 20px;color:#006f62}
+.pz-login:hover{background:#e0efe9}
+.pz-intro{display:grid;grid-template-columns:52% 48%;align-items:center;padding:clamp(48px,5.4vw,85px) 0}
+.pz-intro img{width:104%;max-width:104%;height:auto;margin-left:-2%}
+.pz-label{color:var(--jade);font-weight:800;font-size:11px;line-height:1.5;text-transform:uppercase;letter-spacing:.16em;gap:12px}
+.pz-label:before{content:"";width:30px;height:2px;background:currentColor}
+.pz h1,.pz h2{font-family:Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:-.052em;line-height:1.035}
+.pz h1{font-size:clamp(42px,5.5vw,74px);margin:25px 0}
+.pz em{color:var(--jade)}
+.pz-lead{font-size:clamp(16px,1.36vw,18px);max-width:470px;color:var(--soft);line-height:1.7}
+.pz-actions{gap:26px;margin:30px 0 15px;flex-wrap:wrap}
+.pz-actions button,.pz-fine,.pz li{gap:8px}
+.pz .pz-cta{width:max-content;gap:20px;padding:15px 23px;background:var(--jade);color:white;font-weight:700;font-size:15px;border-radius:10px;box-shadow:0 5px 12px #005f531a;transition:background .2s}
+.pz .pz-cta:hover{background:#00594f}
+.pz-fine{font-size:13px;color:var(--soft)}
+.pz svg{flex-shrink:0}
+.pz-fine svg,.pz-features svg{color:var(--jade)}
+.pz-band{background:#eaf3ee;padding:72px 0 80px}
+.pz h2{font-size:clamp(36px,4vw,54px);margin:16px 0 36px}
+.pz-features{display:grid;grid-template-columns:repeat(4,1fr);gap:30px}
+.pz article+article{border-left:1px solid #12343126;padding-left:28px}
+.pz h3{font-size:18px;font-weight:750;margin:18px 0 8px;letter-spacing:-.03em}
+.pz article p,.pz details p{font-size:15px;color:var(--soft)}
+.pz-bottom{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:9%;padding:96px 0}
+.pz-price{background:#103b3c;padding:clamp(24px,4vw,48px);border-radius:22px;color:#fff;font-size:15px}
+.pz-price .pz-label,.pz-price li svg{color:#a8e2c9}
+.pz-price h2{margin-bottom:15px}
+.pz small{font:500 16px "Plus Jakarta Sans",sans-serif;letter-spacing:0}
+.pz ul{display:grid;gap:10px;margin:25px 0}
+.pz-price .pz-cta{background:#b4edd1;color:#103b3c;justify-content:center;width:100%}
+.pz-price .pz-cta:hover{background:#dbf8e9}
+.pz-price p:last-child{margin-top:16px;font-size:13px;color:#d3e6df}
+.pz details{border-top:1px solid #133b382a}
+.pz details:last-child{border-bottom:1px solid #133b382a}
+.pz summary{cursor:pointer;justify-content:space-between;gap:18px;font-weight:650;list-style:none;padding:21px 0}
+.pz summary::-webkit-details-marker{display:none}
+.pz details[open] svg{transform:rotate(180deg)}
+.pz details p{padding-bottom:24px}
+#duvidas{scroll-margin-top:32px}
+@media(max-width:960px){
+ .pz-features{grid-template-columns:1fr 1fr}
+ .pz article+article{padding:0;border:0}
+ .pz-actions{gap:16px}
+ .pz-bottom{gap:5%;grid-template-columns:45% 1fr}
+}
+@media(max-width:780px){
+ .pz-top{height:72px}.pz-top nav{display:none}.pz-logo{font-size:21px}
+ .pz-intro,.pz-bottom{display:flex;flex-direction:column;gap:36px;padding:46px 0}
+ .pz-intro{gap:20px;text-align:center}
+ .pz-intro .pz-label,.pz-actions,.pz-fine{justify-content:center}
+ .pz-intro .pz-label:before{display:none}
+ .pz h1{font-size:clamp(32px,10.1vw,60px);margin:18px 0}
+ .pz-label{font-size:10px;letter-spacing:.12em}
+ .pz-intro img{width:min(92%,390px);margin:0}
+ .pz-lead{margin:auto}.pz-fine{font-size:12px}
+ .pz-price,#duvidas{width:100%}
+ .pz-band{padding:48px 0}
+}
+@media(max-width:540px){
+ .pz-features{grid-template-columns:1fr}
+ .pz article{display:grid;grid-template-columns:32px 1fr;gap:6px 12px}
+ .pz article p{grid-column:2}.pz h3{margin:0}
+ .pz-actions{flex-direction:column;margin:22px 0 12px}
+ .pz-actions .pz-cta{width:100%;justify-content:center}
+ .pz-actions button{display:none}
+}
