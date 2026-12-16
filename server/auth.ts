@@ -213,7 +213,14 @@ export function createProductionAuth(
         email:input.data.email.toLowerCase(),password:input.data.password,
         options:{emailRedirectTo:providerOrigin+"/api/auth/confirmar-email"}
       });
-      if(error?.status===429){res.status(429).json({error:"Limite de envios atingido. Tente novamente mais tarde."});return;}
+      if(error?.status===429){
+        res.status(429).json({error:"O serviço de e-mail limitou os envios. Esta tentativa não enviou uma confirmação. Confira a caixa de entrada e o spam caso já tenha solicitado um link. Se preferir, use o Google ou tente novamente mais tarde."});
+        return;
+      }
+      if(error?.code==="email_address_not_authorized"){
+        res.status(503).json({error:"O envio de confirmações por e-mail está indisponível. Use o Google ou tente novamente mais tarde."});
+        return;
+      }
       if(error?.code==="weak_password"){res.status(400).json({error:"Escolha uma senha mais forte."});return;}
       if(data.session || (error && !["user_already_exists","email_exists"].includes(error.code||"")))throw Error("Signup unavailable");
       // Não devolva o usuário, tokens ou a existência de uma conta.
