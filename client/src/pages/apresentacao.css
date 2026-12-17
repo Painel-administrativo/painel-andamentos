@@ -2,8 +2,7 @@
 .pz-wrap{width:min(1152px,89%);margin:auto}
 .pz-top,.pz-top nav,.pz-logo,.pz-login,.pz-actions,.pz-actions button,.pz .pz-cta,.pz-fine,.pz li,.pz-label,.pz summary{display:flex;align-items:center}
 .pz-top{height:88px;justify-content:space-between;border-bottom:1px solid #163e3b20}
-.pz-logo{gap:11px;font-weight:800;letter-spacing:-1px;font-size:24px}
-.pz-logo span{background:var(--jade);color:#fff;padding:6px;border-radius:12px}
+.pz-logo{width:144px;height:auto}
 .pz-top nav{gap:38px}
 .pz-top nav,.pz-login,.pz-actions{font-size:14px;font-weight:650}
 .pz button:hover,.pz summary:hover{color:var(--jade)}
@@ -53,7 +52,7 @@
  .pz-bottom{gap:5%;grid-template-columns:45% 1fr}
 }
 @media(max-width:780px){
- .pz-top{height:72px}.pz-top nav{display:none}.pz-logo{font-size:21px}
+ .pz-top{height:72px}.pz-top nav{display:none}.pz-logo{width:116px}
  .pz-intro,.pz-bottom{display:flex;flex-direction:column;gap:36px;padding:46px 0}
  .pz-intro{gap:20px;text-align:center}
  .pz-intro .pz-label,.pz-actions,.pz-fine{justify-content:center}
