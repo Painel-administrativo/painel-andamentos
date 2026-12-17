@@ -14,7 +14,7 @@ const perguntas = [
   ["Como começo a usar o PRAZZO?","Crie sua conta com Google ou com e-mail e senha. Ative a assinatura com seu cartão e cadastre seus processos, individualmente ou em lote."],
   ["Quando começa a cobrança?","A primeira assinatura tem 30 dias gratuitos. Depois desse período, o cartão cadastrado será cobrado mensalmente em R$ 49,99. Você pode cancelar a assinatura pelo painel."],
   ["Quais processos entram no limite de 500?","O limite é por advogado e inclui os processos pausados. Você pode organizar a carteira e decidir quais processos manter em acompanhamento."],
-  ["Como são feitas as consultas?","O PRAZZO busca diariamente as publicações dos processos ativos no Diário de Justiça Eletrônico Nacional (DJEN). Os andamentos dependem da cobertura e da disponibilidade do DataJud. Confira as intimações nos canais oficiais e valide os prazos de cada caso."],
+  ["Como são feitas as consultas?","O PRAZZO busca diariamente as publicações dos processos ativos no Diário de Justiça Eletrônico Nacional (DJEN). Confira as intimações nos canais oficiais e valide os prazos de cada caso."],
   ["A curadoria faz parte do plano?","A curadoria por processo é opcional e cobrada à parte. Você também pode solicitar serviços como petições, GRERJ e cálculos trabalhistas. Combine o preço e a entrega no chat antes de contratar."],
 ] as const;
 
