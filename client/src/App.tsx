@@ -1,4 +1,4 @@
-import {Panico,Alertas} from "@/components/Panico";
+import {Alertas} from "@/components/Panico";
 import {PortalCliente} from '@/components/PortalCliente';
 import {Usuarios} from '@/components/Usuarios';
 import {Button} from '@/components/ui/button';
@@ -18,7 +18,7 @@ import AuthGate, { LegacyEntry } from "@/components/AuthGate";
 
 function AppRouter() {
   const {user}=useAuth();
-  if(user?.role==='usuario')return <><PortalCliente/><Panico/></>;
+  if(user?.role==='usuario')return <PortalCliente/>;
   return (
     <>
     {user?.role==="admin" && <Alertas/>}

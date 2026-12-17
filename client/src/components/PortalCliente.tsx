@@ -1,6 +1,7 @@
+import { Panico } from "./Panico";
 import {Perfil} from "./Perfil";
 import {Chat} from "./Chat";
-import { StripePortal } from "./StripePortal";
+import { StripePortal, useAtendimentoLiberado } from "./StripePortal";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -39,6 +40,7 @@ type Dados = {
   maisSolicitacoes: boolean;
 };
 export function PortalCliente() {
+  const atendimento = useAtendimentoLiberado();
   const [nome,nomear]=useState("");
   const { user } = useAuth();
   const { theme, toggle } = useTheme();
@@ -85,6 +87,7 @@ export function PortalCliente() {
   });
   return (
     <main className="pb-12 [overflow-wrap:anywhere]">
+      {atendimento && <Panico/>}
       <header className="sticky top-0 z-20 border-b border-border/70 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/65">
         <div className="mx-auto max-w-6xl flex items-center gap-2 sm:gap-3 px-4 sm:px-8 py-3">
           <div className="flex items-center gap-2.5 shrink-0">
@@ -109,7 +112,7 @@ export function PortalCliente() {
                 </p>
               </div>
             </div>
-            <Chat/>
+            {atendimento && <Chat/>}
             <LogoutButton />
             <Button
               variant="ghost"

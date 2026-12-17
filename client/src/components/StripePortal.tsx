@@ -555,6 +555,16 @@ const secoes = [
   ["Assinatura", CreditCard],
 ] as const;
 type Secao = (typeof secoes)[number][0];
+// Observa o resultado de StripePortal sem iniciar outra consulta ou temporizador.
+export function useAtendimentoLiberado() {
+  const plano = useQuery<Dados>({
+    queryKey: [api],
+    queryFn: () => get(api),
+    enabled: false,
+  });
+  return plano.isSuccess && !!plano.data.ativo && plano.data.plano?.vigente === true;
+}
+
 export function StripePortal({
   cliente,
   destinatario,
@@ -1419,6 +1429,7 @@ export function StripePortal({
                   </span>
                   {s.negociar ? (
                     <SolicitarOrcamento
+                      key={ativo ? "vigente" : "bloqueado"}
                       live={live}
                       servico={s}
                       processo={escolhido}
