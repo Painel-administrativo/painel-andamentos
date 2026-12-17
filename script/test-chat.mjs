@@ -7,6 +7,7 @@ import { actorContext } from "../server/tenant-context.ts";
 import { registrarChat, validarMensagem } from "../server/chat.ts";
 const db = new PGlite();
 await db.exec(`create role anon; create role authenticated; create role painel_cliente;create role painel_usuario;
+create table painel_planos(cliente_id uuid, assinatura text, estado text, proxima timestamptz, encerrada boolean default false);
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id text,nome text,email text,papel text default 'usuario',ativo boolean default true);
 insert into painel_usuarios(user_id) values ('a'),('b');`);
 await db.exec(readFileSync("scripts/chat-privado.sql", "utf8"));
@@ -42,6 +43,21 @@ const msg = {
   anexo: { nome: "teste.txt", base64: Buffer.from("teste").toString("base64") },
 };
 try {
+  const alerta = { envio: crypto.randomUUID(), motivo: "Outra urgência", detalhes: "" };
+  assert.equal((await call("a")).status, 403);
+  assert.equal((await call("a", "", msg)).status, 403);
+  assert.equal((await call("a", "?urgencias=1", alerta)).status, 403);
+  await db.exec(`insert into painel_planos(cliente_id,assinatura,estado,proxima)
+    select id,'sub_'||user_id,'active',now()+interval '1 day' from painel_usuarios`);
+  for (const alteracao of ["estado='past_due'", "estado='unpaid'", "estado='pendente'",
+    "encerrada=true", "assinatura=null", "proxima=now()-interval '1 hour'"]) {
+    await db.query("update painel_planos set " + alteracao + " where cliente_id=$1", [a.id]);
+    assert.equal((await call("a", "?arquivo=1")).status, 403);
+    assert.equal((await call("a", "?urgencias=1", alerta)).status, 403);
+    assert.equal((await call("admin", "?urgencias=1")).status, 200);
+    await db.query("update painel_planos set estado='trialing', assinatura='sub_a', encerrada=false, proxima=now()+interval '1 day' where cliente_id=$1", [a.id]);
+  }
+  assert.equal((await db.query("select * from painel_chat")).rows.length, 0);
   assert.equal((await call("a", "?cliente=" + b.id, msg)).status, 403);
   assert.equal(
     (await call("a", "", { ...msg, administrador: true })).status,

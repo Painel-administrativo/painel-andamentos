@@ -1,3 +1,4 @@
+import { billingSchema } from "./servicos";
 import { incluirOrcamentos } from "./orcamentos";
 import { origemPainel } from "./origem";
 import type { Express } from "express";
@@ -95,6 +96,19 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
     try {
       const q = consulta.parse(req.query);
       if (!admin && q.cliente) return res.sendStatus(403);
+      // Bloqueia também acesso direto a anexos, resumos e alertas de urgência.
+      if (!admin) {
+        const acesso = await db.query(
+          `SELECT 1 FROM public.painel_usuarios u
+           JOIN ${billingSchema(ambiente === true)}.painel_planos p ON p.cliente_id=u.id
+           WHERE u.user_id=$1 AND u.papel='usuario' AND u.ativo
+             AND NOT p.encerrada AND p.assinatura IS NOT NULL
+             AND p.estado IN ('active','trialing') AND p.proxima>now() LIMIT 1`,
+          [ator.uid],
+        );
+        if (!acesso.rows.length)
+          return res.status(403).json({ message: "O atendimento exige uma assinatura vigente." });
+      }
       if (q.urgencias) {
         if (Object.keys(q).length !== 1) return res.sendStatus(400);
         if (req.method === "GET" && admin) {
