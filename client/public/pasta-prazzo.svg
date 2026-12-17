@@ -35,7 +35,7 @@
  <clipPath id="clip"><use href="#folder"/></clipPath>
  <use href="#folder" stroke="#67c7af" stroke-width="1.5"/>
  <path d="M87 211l9 203q0 11 12 11h338" stroke="#90cfb4" stroke-dasharray="4 4" opacity=".7"/>
- <g stroke="#e0f7e7" stroke-width="5" stroke-linecap="round"><rect x="128" y="288" width="62" height="62" rx="13"/><path d="M144 305h30m-30 14h30m-30 14h18"/></g>
+ <g transform="translate(117 268) scale(.22)"><path d="M72 392V72h119c97 0 161 55 161 139 0 85-64 141-161 141h-35v40H72zm84-116h35c49 0 77-24 77-65 0-39-28-63-77-63h-35v128z" fill="#FFFFFF"/><path d="M39 243h91M61 197h69M83 289h47" fill="none" stroke="#00E5A3" stroke-width="26" stroke-linecap="round"/><path d="M151 216l54 53 111-115" fill="none" stroke="#00E5A3" stroke-width="31" stroke-linecap="round" stroke-linejoin="round"/><path d="M212 116v42" stroke="#FFFFFF" stroke-width="15" stroke-linecap="round"/></g>
  <path d="M143 75V39a11 11 0 0 1 22 0v49a7 7 0 0 1-14 0V53" stroke="url(#gold)" stroke-width="5" stroke-linecap="round" filter="url(#small)"/>
 </g>
 <g transform="translate(310 303) rotate(7 100 88)" filter="url(#shadow)">

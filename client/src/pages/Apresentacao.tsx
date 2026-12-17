@@ -25,7 +25,7 @@ export default function Apresentacao(){
   return <>
     <div className="pz">
       <header className="pz-wrap pz-top">
-        <div className="pz-logo"><span><Logo/></span>PRAZZO</div>
+        <Logo className="pz-logo" />
         <nav aria-label="Conheça o PRAZZO">
           <button onClick={()=>ir("recursos")}>Recursos</button>
           <button onClick={()=>ir("plano")}>Plano</button>
