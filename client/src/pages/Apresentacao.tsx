@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ChevronDown, CalendarDays, FileText, MessagesSquare, FolderOpen } from "lucide-react";
+import { Bell, ArrowRight, Check, ChevronDown, CalendarDays, FileText, MessagesSquare, FolderOpen } from "lucide-react";
 import { Empresa } from "@/components/Empresa";
 import { Logo } from "@/components/Logo";
 import "./apresentacao.css";
@@ -50,6 +50,14 @@ export default function Apresentacao(){
           <div className="pz-wrap">
             <p className="pz-label">Recursos</p>
             <h2>Da publicação ao próximo passo.</h2>
+            <aside className="pz-alertas" aria-labelledby="titulo-avisos">
+              <Bell size={28} strokeWidth={1.7} aria-hidden="true"/>
+              <div>
+                <h3 id="titulo-avisos">Notificações inteligentes</h3>
+                <p>Receba avisos de novas publicações e lembretes de prazos no celular ou por e-mail, conforme a disponibilidade do canal. Escolha o que receber na aba Assinatura.</p>
+                <strong>Incluídas na assinatura de R$ 49,99 por mês.</strong>
+              </div>
+            </aside>
             <div className="pz-features">{recursos.map(([Icon,titulo,descricao])=><article key={titulo}>
               <Icon size={29} strokeWidth={1.65}/><h3>{titulo}</h3><p>{descricao}</p>
             </article>)}</div>
@@ -60,7 +68,7 @@ export default function Apresentacao(){
             <p className="pz-label">Plano mensal</p>
             <h2>R$ 49,99 <small>/ mês</small></h2>
             <p>30 dias grátis na primeira assinatura. Cadastre seu cartão para ativar.</p>
-            <ul>{["Até 500 processos por advogado","Uma curadoria grátis em cada um de dois processos por conta","Consulta diária ao DJEN","Calendário e cálculo de prazos","Cancelamento pelo painel"].map(l=><li key={l}><Check size={18}/>{l}</li>)}</ul>
+            <ul>{["Até 500 processos por advogado","Uma curadoria grátis em cada um de dois processos por conta","Consulta diária ao DJEN","Calendário e cálculo de prazos","Notificações de publicações e prazos","Cancelamento pelo painel"].map(l=><li key={l}><Check size={18}/>{l}</li>)}</ul>
             <Criar/>
             <p>Curadorias adicionais e outros serviços são cobrados à parte.</p>
           </div>

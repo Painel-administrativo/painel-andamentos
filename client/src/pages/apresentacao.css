@@ -72,3 +72,8 @@
  .pz-actions .pz-cta{width:100%;justify-content:center}
  .pz-actions button{display:none}
 }
+.pz-alertas{display:flex;align-items:flex-start;gap:clamp(12px,2vw,24px);padding:clamp(18px,3vw,32px);margin-bottom:36px;border:1px solid #12343126;border-radius:18px;background:#fff}
+.pz-alertas svg{flex:none;color:var(--jade)}
+.pz .pz-alertas h3{margin:0 0 6px;font-size:clamp(20px,2vw,24px)}
+.pz-alertas p{color:var(--soft);font-size:16px;max-width:78ch}
+.pz-alertas strong{display:block;margin-top:10px;font-size:15px;color:var(--jade)}
