@@ -1,3 +1,4 @@
+import { registrarAvisos } from "./avisos";
 import {calendarioPublicacao} from "./calendario-publicacao";
 import {registrarPerfil} from "./perfil";
 import {origemPainel} from "./origem";
@@ -135,6 +136,7 @@ export async function registerRoutes(
   registrarChat(app,systemPool,process.env.STRIPE_MODE==="live");
   registrarPerfil(app,systemPool);
   registrarPublicacoesCliente(app,systemPool);
+  registrarAvisos(app,systemPool);
   registrarStripe(app,systemPool,(id,items)=>storage.inserirPublicacoes(id,items,systemPool));
   registrarPortal(app,pool,id=>storage.getPublicacaoPublicaPorId(id));
   // Histórico privado: somente a sessão autenticada pode ler esta rota.

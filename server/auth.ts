@@ -177,6 +177,7 @@ export function createProductionAuth(
         "POST /api/processos/atualizar", "POST /api/publicacoes/atualizar",
         "GET /api/auth/automation-health",
         "POST /api/calendario/coletar",
+        "POST /api/avisos/rodada",
       ]);
       const route = req.originalUrl.split("?")[0];
       if (!valid || !permitted.has(`${req.method} ${route}`)) {

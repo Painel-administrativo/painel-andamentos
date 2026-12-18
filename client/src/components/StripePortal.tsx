@@ -1,3 +1,4 @@
+import { Avisos } from "./Avisos";
 import { Documentos } from "./Empresa";
 import { SolicitarOrcamento } from "./SolicitarOrcamento";
 import { AnexoCliente, ComplementarPedido, erroAnexo } from "./AnexoCliente";
@@ -977,6 +978,7 @@ export function StripePortal({
           </p>
         )}
         <Documentos />
+        {!cliente && ativo && live && <Avisos />}
         <div className="flex flex-wrap gap-2">
           {!cliente && (!r || r.estado === "pendente") && (
             <Button
