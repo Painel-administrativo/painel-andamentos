@@ -33,10 +33,18 @@ export function Campos({
       <label className="sm:col-span-2">
         Data de nascimento
         <Input
-          type="date"
-          min="1900-01-01"
-          value={dados.nascimento}
-          onChange={(e) => mudar({ ...dados, nascimento: e.target.value })}
+          type="text" inputMode="numeric" autoComplete="bday"
+          placeholder="DD/MM/AAAA" maxLength={10} className="text-base"
+          pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" title="Digite a data no formato DD/MM/AAAA"
+          value={dados.nascimento.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1")}
+          onChange={(e) => {
+            const raw=e.target.value;
+            const digitos=raw.replace(/\D/g,"").slice(0,8);
+            const data=digitos.length===8
+              ? digitos.slice(4)+"-"+digitos.slice(2,4)+"-"+digitos.slice(0,2)
+              : digitos.replace(/^(\d{2})(\d)/,"$1/$2").replace(/^(\d{2}\/\d{2})(\d)/,"$1/$2");
+            mudar({...dados,nascimento:/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw:data});
+          }}
         />
       </label>
       <label>

@@ -41,6 +41,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [recuperar,modo]=useState<"pedir"|"trocar"|null>(()=>
+    new URLSearchParams(location.search).get("login")==="reset"?"trocar":null);
   const [cadastro, setCadastro] = useState(location.hash==="#/cadastro");
   const [apresentar,setApresentar]=useState(location.hash==="#/conhecer");
   const [inicio,setInicio]=useState(()=>!matchMedia("(display-mode: standalone)").matches &&
@@ -111,6 +113,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (result === "success" && area === "1") history.replaceState(null, "", location.pathname + "#/minha-area");
       } catch { /* Navegador com armazenamento desativado */ }
     }
+    if(result==="reset-failed")setError("Link expirado. Solicite outro em Esqueci minha senha.");
     if (result === "email") setAviso("Entre com seu e-mail e senha para concluir o acesso.");
     if (result === "email-failed") setError("O link de confirmação é inválido ou expirou. Tente novamente.");
     if (result === "failed") setError("Não foi possível concluir o acesso. Tente novamente com o Google. Se sua conta estiver bloqueada, procure a administração.");
@@ -170,6 +173,42 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <span className="text-sm">Conferindo acesso…</span>
     </div>
   </main>;
+  if(recuperar) return <main className="min-h-dvh grid place-items-center p-5 app-backdrop">
+    <form className="w-full max-w-md rounded-2xl border bg-card p-6 space-y-5" onSubmit={async e=>{
+      e.preventDefault();
+      if(enviando.current)return;
+      const dados=new FormData(e.currentTarget);
+      const password=String(dados.get("password")||"");
+      if(recuperar==="trocar" && password!==dados.get("confirmar")){setError("As senhas não coincidem.");return;}
+      enviando.current=true;setBusy(true);setError("");setAviso("");
+      try{
+        if(recuperar==="pedir"){
+          await apiRequest("POST","/api/auth/recuperar",{email:String(dados.get("email")).trim()});
+          setPausa(Date.now()+60000);
+          setAviso("Se houver uma conta para este endereço, você receberá um link. Confira também o spam. Abra o link neste navegador em até 30 minutos.");
+        }else{
+          await apiRequest("POST","/api/auth/redefinir",{password});
+          clear();setInicio(false);setCadastro(false);modo(null);form.reset();
+          setAviso("Senha alterada. Entre com a nova senha.");
+        }
+      }catch(err){setError((err as Error).message);}
+      finally{enviando.current=false;setBusy(false);}
+    }}>
+      <BrandMark size={44}/>
+      <h1 className="text-xl font-bold">{recuperar==="pedir"?"Recuperar senha":"Criar nova senha"}</h1>
+      {recuperar==="pedir"?<>
+        <p className="text-sm">Informe o e-mail da sua conta PRAZZO. Abra o link neste mesmo navegador.</p>
+        <label className="block">E-mail<Input name="email" type="email" required autoComplete="email" defaultValue={form.getValues("email")}/></label>
+      </>:<>
+        <label className="block">Nova senha · mínimo de 10 caracteres<Input name="password" type="password" required minLength={10} maxLength={256} autoComplete="new-password"/></label>
+        <label className="block">Confirme a nova senha<Input name="confirmar" type="password" required minLength={10} maxLength={256} autoComplete="new-password"/></label>
+      </>}
+      {aviso&&<p role="status" className="text-sm">{aviso}</p>}
+      {error&&<p role="alert" className="text-destructive text-sm">{error}</p>}
+      <Button className="w-full" disabled={busy||(recuperar==="pedir"&&!!pausa)}>{busy?"Aguarde…":recuperar==="trocar"?"Salvar nova senha":pausa?"Aguarde para reenviar":"Enviar link de recuperação"}</Button>
+      <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={()=>{modo(null);setError("");setAviso("");setInicio(false);}}>Voltar para entrar</Button>
+    </form>
+  </main>;
   if (apresentar) return <Apresentacao/>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     <div className="flex min-h-screen min-h-dvh flex-col app-backdrop">
@@ -216,6 +255,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         </div>}
         <Button className="w-full min-h-10" variant="outline" type="submit" disabled={busy || (cadastro && !!pausa)} data-testid="button-login">{busy ? "Aguarde…" : cadastro && pausa ? "Aguarde antes de solicitar outro link" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
       </form></Form>
+      {!cadastro && <Button type="button" variant="ghost" className="w-full text-primary underline" disabled={busy}
+        onClick={()=>{form.setValue("password","");setAviso("");setError("");modo("pedir");}}>Esqueci minha senha</Button>}
       {error && <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}
       <p className="text-xs text-muted-foreground leading-relaxed">Se você usa o Google, não precisa preencher os campos de senha. Sessão de até 8 horas; utilize Sair ao terminar.</p>
     </section>

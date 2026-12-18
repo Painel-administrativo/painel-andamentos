@@ -27,6 +27,8 @@ insert into ${s}.painel_servicos(nome,valor) values('Curadoria por processo',nul
 create table ${s}.painel_pedidos(id uuid primary key,cliente_id uuid,processo_id bigint,servico uuid,valor integer,estado text default 'pendente',criado timestamptz default now(),entregue timestamptz,observacao text,instrucoes text,anexo_nome text,anexo bytea,pagamento text);
 create unique index pedido_aberto on ${s}.painel_pedidos(cliente_id,processo_id,servico) where entregue is null and estado<>'cancelado';`);
 await pg.exec(sql("orcamentos"));
+await pg.exec(sql("curadoria-gratuita"));
+await pg.exec("insert into processos values(3,'08034605720228190076','a'),(4,'08034605720228190077','a'),(5,'0803460-57.2022.8.19.0075','a')");
 const [a, b] = (
   await db.query("select id from painel_usuarios order by user_id")
 ).rows.map((u) => u.id);
@@ -52,6 +54,21 @@ for (const live of [false, true]) {
   };
   await assert.rejects(n({ ...solicitar, processo: 2 }));
   await assert.rejects(n({ ...solicitar, servico: minuta.id }));
+  await pg.exec(`create table ${s}.painel_planos(cliente_id uuid,assinatura text,estado text,encerrada boolean,proxima timestamptz)`);
+  const gratis = {...solicitar,id:crypto.randomUUID(),gratuita:true};
+  await assert.rejects(n(gratis), /Ative/);
+  await db.query(`insert into ${s}.painel_planos values ($1,'sub','trialing',false,now()+interval '1 day')`,[a]);
+  await assert.rejects(n({...gratis,servico:minuta.id}),/incompatível/);
+  await assert.rejects(n({...gratis,processo:2}));
+  assert.ok((await n(gratis)).gratuita);
+  assert.ok((await n(gratis)).existente);
+  await assert.rejects(n({...gratis,id:crypto.randomUUID(),processo:5}),/utilizada/);
+  await db.query(`update ${s}.painel_planos set assinatura='nova',estado='active'`);
+  assert.ok((await n({...gratis,id:crypto.randomUUID(),processo:3})).gratuita);
+  await assert.rejects(n({...gratis,id:crypto.randomUUID(),processo:4}),/utilizada/);
+  assert.equal((await db.query(`select * from ${s}.painel_curadorias_gratis`)).rows.length,2);
+  assert.equal((await db.query(`select * from ${s}.painel_orcamentos`)).rows.length,0);
+  assert.equal((await db.query(`select * from ${s}.painel_pedidos`)).rows.length,0);
   assert.ok((await n(solicitar)).ok);
   assert.ok((await n(solicitar)).existente);
   const ler = async () => {

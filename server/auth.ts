@@ -29,6 +29,7 @@ const oauthSchema = z.object({
   expiresAt: z.number().finite(),
 });
 const SESSION = "__Host-painel-session";
+const RESET = "__Host-painel-redefinir";
 const OAUTH = "__Host-painel-oauth";
 export interface AccessRepository {
  authorize(user:User,cadastro?:"google"|"email"):Promise<Actor|null>;
@@ -233,6 +234,42 @@ export function createProductionAuth(
     const ok=typeof req.query.code==="string" && !!req.query.code && !req.query.error;
     res.redirect(303,origin+"/?login="+(ok?"email":"email-failed"));
   });
+  app.post("/api/auth/recuperar", async (req,res) => {
+    const input=signupInput.pick({email:true}).strict().safeParse(req.body);
+    if(!input.success) return res.status(400).json({error:"Confira o e-mail."});
+    try {
+      if(!await sessions.allowLogin("recuperar"))
+        return res.status(429).json({error:"Aguarde um minuto antes de tentar novamente."});
+      const {auth,values}=client();
+      const {error}=await auth.auth.resetPasswordForEmail(input.data.email.toLowerCase(),{
+        redirectTo:providerOrigin+"/api/auth/callback",
+      });
+      if(error?.status===429) return res.status(429).json({error:"Aguarde antes de solicitar outro link. Confira também o spam."});
+      if(error && (!error.status || error.status>=500)) throw error;
+      const ttl=30*60_000;
+      const payload=codec!.seal({values:Array.from(values.entries()),expiresAt:Date.now()+ttl,recovery:true},OAUTH);
+      res.cookie(OAUTH,payload,{...opts,maxAge:ttl});
+      return res.status(202).json({ok:true});
+    } catch {return res.status(503).json({error:"Não foi possível solicitar o link agora."});}
+  });
+  app.post("/api/auth/redefinir", async(req,res)=>{
+    const input=signupInput.pick({password:true}).strict().safeParse(req.body);
+    if(!input.success) return res.status(400).json({error:"Use de 10 a 256 caracteres."});
+    try {
+      const saved=oauthSchema.extend({code:z.string().min(1)}).parse(readCookie(req,RESET));
+      clear(res,RESET);
+      if(saved.expiresAt<=Date.now()) throw Error("expired");
+      const {auth}=client(saved.values);
+      const {data,error}=await auth.auth.exchangeCodeForSession(saved.code);
+      if(error || !data.session || !("redirectType" in data) || data.redirectType!=="recovery") throw Error("invalid");
+      try {
+        const result=await auth.auth.updateUser({password:input.data.password});
+        if(result.error) return res.status(400).json({error:"Senha recusada. Solicite novo link e escolha outra senha forte."});
+      } finally {await auth.auth.signOut({scope:"global"}).catch(()=>{});}
+      clear(res,SESSION);
+      return res.json({ok:true});
+    } catch {return res.status(400).json({error:"Link inválido ou expirado. Solicite outro e abra no mesmo navegador."});}
+  });
   app.post("/api/auth/password", async (req, res) => {
     try {
       if (!await sessions.allowLogin("password")) {
@@ -273,7 +310,15 @@ export function createProductionAuth(
   app.get("/api/auth/callback", async (req, res) => {
     clear(res, OAUTH);
     try {
-      const saved = oauthSchema.parse(readCookie(req, OAUTH));
+      const saved = oauthSchema.extend({recovery:z.boolean().optional()}).parse(readCookie(req, OAUTH));
+      if(saved.recovery){
+        if(saved.expiresAt<=Date.now() || req.query.error || typeof req.query.code!=="string" || req.query.code.length>512)
+          return res.redirect(303,origin+"/?login=reset-failed");
+        // A troca PKCE só ocorre no POST. O código fica fora da página e do JavaScript.
+        const ttl=Math.min(5*60_000,saved.expiresAt-Date.now());
+        res.cookie(RESET,codec!.seal({...saved,code:req.query.code,expiresAt:Date.now()+ttl},RESET),{...opts,maxAge:ttl});
+        return res.redirect(303,origin+"/?login=reset");
+      }
       if (saved.expiresAt <= Date.now() || req.query.error || typeof req.query.code !== "string") throw new Error("Expired");
       const { data, error } = await client(saved.values).auth.auth.exchangeCodeForSession(req.query.code);
       if (error || !data.session || !await resolve(data.user,"google")) throw new Error("Denied");

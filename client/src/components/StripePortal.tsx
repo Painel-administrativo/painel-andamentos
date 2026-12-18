@@ -65,6 +65,7 @@ type Processo = {
   sucesso?: string;
 };
 type Dados = {
+  curadoriasUsadas?: string[];
   ativo: boolean;
   live: boolean;
   primeira: boolean;
@@ -778,6 +779,10 @@ export function StripePortal({
     servicos.find(
       (s) => s.nome.trim().toLowerCase() === "curadoria por processo",
     ) ?? servicos.find((s) => /^curadoria\b/i.test(s.nome));
+  const usadas=q.data.curadoriasUsadas;
+  const gratis=(s:Servico)=> !!(ativo && usadas && usadas.length<2 && escolhido &&
+    !usadas.includes(escolhido.numero.replace(/\D/g,"")) &&
+    s.nome.trim().toLowerCase()==="curadoria por processo" && (s.negociar || s.valor));
   const publicacoes = {
     abrirCarteira: () => navegar("Carteira"),
     ativo,
@@ -1349,9 +1354,14 @@ export function StripePortal({
               Serviços avulsos
             </h2>
             <p className="text-sm text-muted-foreground">
-              {!live && "Modo de teste · "}Cada serviço é pago separadamente da
-              mensalidade.
+              {!live && "Modo de teste · "}Serviços adicionais são cobrados separadamente.
             </p>
+            {ativo && usadas && curadoria && <div className="rounded-xl border bg-accent/40 p-4 text-sm">
+              <strong>Curadoria gratuita · {usadas.length} de 2 utilizadas</strong>
+              <p>Uma solicitação por processo, em até dois processos diferentes por conta. O benefício não se renova a cada mês.</p>
+              {usadas.length>0 && <p className="break-words">Processos atendidos pelo benefício · {usadas.map(n=>cnjRelatorio(n)).join(", ")}</p>}
+              {escolhido && !gratis(curadoria) && <p>Para este processo, uma nova curadoria é um serviço à parte.</p>}
+            </div>}
             {(!ativo || !processos.length) && (
               <Button
                 onClick={() => navegar(ativo ? "Carteira" : "Assinatura")}
@@ -1416,7 +1426,7 @@ export function StripePortal({
                 >
                   <span>
                     {s.nome} ·{" "}
-                    {s.negociar
+                    {gratis(s) ? "Grátis · R$ 0,00" : s.negociar
                       ? "Preço a combinar no chat"
                       : s.valor
                         ? reais(s.valor)
@@ -1427,8 +1437,9 @@ export function StripePortal({
                       </small>
                     )}
                   </span>
-                  {s.negociar ? (
+                  {s.negociar || gratis(s) ? (
                     <SolicitarOrcamento
+                      gratuita={gratis(s)}
                       key={ativo ? "vigente" : "bloqueado"}
                       live={live}
                       servico={s}
