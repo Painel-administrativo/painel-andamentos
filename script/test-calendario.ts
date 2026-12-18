@@ -105,3 +105,7 @@ assert.deepEqual(resumoPrazo({...virada,disponibilizacao:"2028-01-10",dias:1},ne
  {publicacao:"2028-01-11",inicio:"2028-01-21",fim:"2028-01-21"});
 assert.equal(resumoPrazo({...virada,disponibilizacao:"2027-01-20",dias:1},new Set(),[])?.inicio,"2027-01-22");
 console.log("PASS: art. 220 CPC, CLT 775-A, STJ, saldo, sobreposição, ano seguinte e expediente");
+// Saldo após o art. 220 chega à segunda de Carnaval. A sexta não é presumida.
+const fev={...pub,disponibilizacao:"2026-12-15",dias:15};
+assert.equal(resumoPrazo(fev,new Set(),[])?.fim,"2027-02-11");
+assert.equal(resumoPrazo({...fev,dias:14},new Set(),[])?.fim,"2027-02-05");

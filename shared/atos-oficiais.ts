@@ -17,6 +17,7 @@ const atos: Record<string,RegraCalendario[]> = {
   ato("2026-12-20","2027-01-20","suspensao_prazo","CPC, art. 220 · prazos processuais cíveis","TRF2",cpc)
  ],
  TJRJ:[
+  ato("2027-02-08","2027-02-10","dia_nao_util","Lei RJ 10.633/2024, art. 83, III · segunda a quarta de Carnaval de 2027","TJRJ",estadual),
   ato("2026-12-20","2027-01-06","dia_nao_util","Recesso forense · calendário oficial do TJRJ","TJRJ",estadual),
   ato("2026-12-08","2026-12-08","dia_nao_util","Lei estadual 10.633/2024, art. 83, I · Dia da Justiça","TJRJ",estadual),
  ],
