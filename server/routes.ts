@@ -655,7 +655,7 @@ export async function registerRoutes(
       if (!pub) {
         return res.status(404).json({ erro: "Não encontrado" });
       }
-      const calendario=await calendarioPublicacao(systemPool,pub.processoNumero,pub.siglaTribunal)
+      const calendario=await calendarioPublicacao(systemPool,pub.processoNumero,pub.siglaTribunal,pub.dataDisponibilizacao)
         .then(c=>({feriados:Array.from(c.feriados),suspensoes:Array.from(c.suspensoes)}))
         .catch(()=>null);
       res.json({

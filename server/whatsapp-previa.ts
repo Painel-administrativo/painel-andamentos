@@ -16,9 +16,9 @@ type Db={query:(sql:string,values?:any[])=>Promise<any>};
 function cnj(v:string){const n=v.replace(/\D/g,'');return n.length===20?`${n.slice(0,7)}-${n.slice(7,9)}.${n.slice(9,13)}.${n.slice(13,14)}.${n.slice(14,16)}.${n.slice(16)}`:v;}
 export async function prepararAviso(db:Db,pub:any,geradaEm=new Date().toISOString()){
  const n=String(pub.processoNumero||'');
- const c=await calendarioPublicacao(db,n,pub.siglaTribunal);
  const dataDisp=(pub.dataDisponibilizacao instanceof Date?pub.dataDisponibilizacao.toISOString():String(pub.dataDisponibilizacao)).slice(0,10);
  const disp=dataPrazoManual(dataDisp);if(!disp)throw Error('Data de disponibilização inválida.');
+ const c=await calendarioPublicacao(db,n,pub.siglaTribunal,dataDisp);
  const datas=calcularDatasPrazo(dataDisp,c.feriados,c.suspensoes);
  if(!datas)throw Error('Data de disponibilização inválida. Confira a publicação antes de preparar o aviso.');
  let prazo=datas.inicioStr;

@@ -84,3 +84,24 @@ assert.equal(resumoPrazo(federal,nov,[extra,extra])?.fim,"2026-12-17");
 assert.equal(resumoPrazo({...federal,sigla:"STJ"},nov,[extra])?.fim,"2026-12-16");
 assert.ok(urlOficial('https://trf2.jus.br/sites/default/publico/2026/ato.pdf'));
 assert.throws(()=>urlOficial('https://trf2.jus.br.example.org/sites/default/publico/ato.pdf'));
+
+// Recesso sem depender de importação, ano do servidor ou aprovação local.
+const virada={...federal,disponibilizacao:"2026-12-17",dias:5};
+for (const sigla of ["TRF2","SJRJ","TJRJ","TJSP","TRT1"]) {
+  assert.deepEqual(resumoPrazo({...virada,sigla},new Set(),[]),
+    {publicacao:"2026-12-18",inicio:"2027-01-21",fim:"2027-01-27"});
+}
+const trabalho={...virada,disponibilizacao:"2026-12-18",sigla:"TRT1",dias:8};
+assert.deepEqual(resumoPrazo(trabalho,new Set(),[]),
+  {publicacao:"2027-01-07",inicio:"2027-01-21",fim:"2027-02-01"});
+assert.equal(resumoPrazo({...trabalho,sigla:"STJ",dias:1},new Set(),[])?.fim,"2027-02-01");
+const saldo={...pub,disponibilizacao:"2026-12-11",dias:5};
+const repetida={...pausa,inicio:"2026-12-20",fim:"2027-01-20",alcance:"tribunal" as const,origem:null};
+assert.equal(resumoPrazo(saldo,new Set(),[repetida])?.fim,"2027-01-21");
+assert.equal(resumoPrazo({...saldo,dias:4},new Set(),[])?.fim,"2026-12-18");
+assert.equal(resumoPrazo({...saldo,tipo:"corridos",dias:7},new Set(),[])?.fim,"2027-01-22");
+assert.equal(resumoPrazo({...saldo,dias:5},new Set(["2027-01-21"]),[])?.fim,"2027-01-22");
+assert.deepEqual(resumoPrazo({...virada,disponibilizacao:"2028-01-10",dias:1},new Set(),[]),
+ {publicacao:"2028-01-11",inicio:"2028-01-21",fim:"2028-01-21"});
+assert.equal(resumoPrazo({...virada,disponibilizacao:"2027-01-20",dias:1},new Set(),[])?.inicio,"2027-01-22");
+console.log("PASS: art. 220 CPC, CLT 775-A, STJ, saldo, sobreposição, ano seguinte e expediente");
