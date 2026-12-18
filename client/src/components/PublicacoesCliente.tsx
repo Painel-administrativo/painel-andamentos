@@ -212,6 +212,7 @@ function Publicacao({
     cal?.regras ?? [],
     p.numero,
     p.sigla,
+    p.data,
   );
   const datas = cal ? calcularDatasPrazo(p.data, feriados, suspensoes) : null;
   const auto = datas

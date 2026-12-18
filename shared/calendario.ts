@@ -1,4 +1,4 @@
-import { atosOficiais } from "./atos-oficiais";
+import { atosOficiais, regrasAnuais } from "./atos-oficiais";
 import { z } from "zod";
 import { calcularDatasPrazo, calcularFimPrazo } from "./prazos";
 export function dataValida(s: string) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s; }
@@ -26,10 +26,16 @@ export function regrasAplicaveis(regras:RegraCalendario[],numero:string,sigla?:s
   // Registros legados sem tribunal são exclusivamente do TJRJ.
   return regras.filter(r=>(r.tribunal??"TJRJ")===tribunal && (r.alcance==="tribunal" || (n.length===20 && n.slice(-4)===r.origem)));
 }
-export function montarCalendario(base:Set<string>,regras:RegraCalendario[],numero:string,sigla?:string|null) {
+export function montarCalendario(base:Set<string>,regras:RegraCalendario[],numero:string,sigla?:string|null, data=new Date().toISOString().slice(0,10)) {
   const feriados=new Set(base),suspensoes=new Set<string>();
-  const aplicaveis=[...regrasAplicaveis(regras,numero,sigla),...atosOficiais(tribunalDaPublicacao(numero,sigla))];
-  for(const r of aplicaveis) {
+  const cadastradas=[...regrasAplicaveis(regras,numero,sigla),...atosOficiais(tribunalDaPublicacao(numero,sigla))];
+  const anuais=regrasAnuais(tribunalDaPublicacao(numero,sigla),numero,data);
+  // Exibe a janela correspondente à publicação sem repetir atos já confirmados.
+  const ano=Number(data.slice(0,4));
+  const janela=ano-(data.slice(5,10)<="01-20"?1:0);
+  const aplicaveis=[...cadastradas,...anuais.filter(r=>Number(r.inicio.slice(0,4))===janela &&
+    !cadastradas.some(a=>a.efeito===r.efeito && a.inicio<=r.inicio && a.fim>=r.fim))];
+  for(const r of [...cadastradas,...anuais]) {
     if(r.efeito==="informativo") continue;
     for(let d=new Date(r.inicio+"T00:00:00Z");d.toISOString().slice(0,10)<=r.fim;d.setUTCDate(d.getUTCDate()+1)) {
       (r.efeito==="dia_nao_util"?feriados:suspensoes).add(d.toISOString().slice(0,10));
@@ -38,7 +44,7 @@ export function montarCalendario(base:Set<string>,regras:RegraCalendario[],numer
   return {feriados,suspensoes,aplicaveis};
 }
 export function resumoPrazo(pub:{numero:string;sigla?:string|null;disponibilizacao:string;dias:number;tipo:"uteis"|"corridos"},base:Set<string>,regras:RegraCalendario[]) {
-  const c=montarCalendario(base,regras,pub.numero,pub.sigla);
+  const c=montarCalendario(base,regras,pub.numero,pub.sigla,pub.disponibilizacao);
   const datas=calcularDatasPrazo(pub.disponibilizacao,c.feriados,c.suspensoes);
   if(!datas) return null;
   const fim=calcularFimPrazo(datas.inicio,pub.dias,pub.tipo,c.feriados,c.suspensoes);
@@ -59,7 +65,7 @@ export function alertasPrazo(numero:string,sigla:string|null|undefined,inicio:Da
       avisos.push("09 a 11/12/2026 · "+regra.ato);
     }
   }
-  if(tribunal==="TRF2" && ate>="2026-12-20" && de<="2027-01-20")
-    avisos.push("Suspensão cível do art. 220 do CPC aplicada. Confira se há regime especial.");
+  if(regrasAnuais(tribunal,numero,de).some(r=>r.efeito==="suspensao_prazo" && de<=r.fim && ate>=r.inicio))
+    avisos.push("Contagem suspensa de 20/12 a 20/01, inclusive. Confira regimes especiais e exceções.");
   return avisos.join(" ");
 }

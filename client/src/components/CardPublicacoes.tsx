@@ -1193,7 +1193,7 @@ export function CardPublicacoes() {
         <ul className="divide-y divide-border" role="list">
           {publicacoes.map((pub) => {
             const base = feriadosParaTribunal(feriadosBase, pub.siglaTribunal || inferirTribunal(pub.processoNumero));
-            const {feriados,suspensoes,aplicaveis} = montarCalendario(base,regrasCalendario.data?.items??[],pub.processoNumero,pub.siglaTribunal);
+            const {feriados,suspensoes,aplicaveis} = montarCalendario(base,regrasCalendario.data?.items??[],pub.processoNumero,pub.siglaTribunal,pub.dataDisponibilizacao);
             const expandida = expandidas.has(pub.id);
             const naoLida = pub.lidoEm === null;
             return (
