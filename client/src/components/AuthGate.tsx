@@ -1,5 +1,5 @@
 import Apresentacao from "@/pages/Apresentacao";
-import { Empresa } from "./Empresa";
+import { Documentos, Empresa } from "./Empresa";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -236,6 +236,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <div className="flex gap-3 items-center lg:hidden"><BrandMark size={40} /><h1 className="text-xl font-bold tracking-tight">Painel de Andamentos</h1></div>
       <div><h2 className="text-xl font-bold flex gap-2 items-center"><LockKeyhole className="h-5 w-5 text-primary" /> Acesse o PRAZZO</h2>
         <p className="text-sm text-muted-foreground mt-2">Crie sua conta gratuitamente com o Google ou com e-mail e senha. A assinatura é contratada separadamente.</p></div>
+      <Documentos />
       <Button className="w-full min-h-11 text-[15px] shadow-sm" disabled={busy} onClick={googleLogin} data-testid="button-google"><GoogleIcon /> Entrar ou cadastrar-se com Google</Button>
       <div className="flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />ou com e-mail<span className="h-px flex-1 bg-border" /></div>
       <div className="grid grid-cols-2 rounded-xl bg-muted p-1 gap-1" role="group" aria-label="Acesso com e-mail">

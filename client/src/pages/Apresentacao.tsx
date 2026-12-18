@@ -65,6 +65,7 @@ export default function Apresentacao(){
           </div>
           <div id="duvidas">
             <p className="pz-label">Dúvidas frequentes</p><h2>Antes de começar</h2>
+            <details><summary>Quais dados do Google o PRAZZO utiliza?<ChevronDown size={19}/></summary><p>Se escolher o login com Google, usamos seu identificador, nome e e-mail para autenticar o acesso e identificar sua conta. Esse login não exige acesso ao Gmail ou ao Drive.</p></details>
             {perguntas.map(([q,a])=><details key={q}><summary>{q}<ChevronDown size={19}/></summary><p>{a}</p></details>)}
           </div>
         </section>
