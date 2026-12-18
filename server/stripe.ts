@@ -362,6 +362,9 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           live: c.live,
           primeira,
           ...(await painel(db, u.id, admin, c.live)),
+          curadoriasUsadas: (await db.query(
+            `SELECT numero FROM ${schema}.painel_curadorias_gratis WHERE cliente_id=$1 ORDER BY vaga`,[u.id]
+          )).rows.map(r=>r.numero),
         });
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);

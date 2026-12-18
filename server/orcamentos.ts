@@ -8,6 +8,7 @@ const uuid = z.string().uuid();
 const dinheiro = z.number().int().min(100).max(99999999);
 const pedido = z.object({
   acao: z.literal("orcamento"),
+  gratuita: z.boolean().default(false),
   id: uuid,
   servico: uuid,
   processo: z.coerce.number().int().positive().safe(),
@@ -51,25 +52,48 @@ export async function negociar(
     if (b.acao === "orcamento") {
       const a =
         b.documento === undefined ? null : validarAnexo(b.id, b.documento);
+      // Serializa o consumo por conta mesmo em abas ou processos distintos.
+      if (b.gratuita) {
+        const conta=await c.query("SELECT id FROM public.painel_usuarios WHERE id=$1 AND ativo FOR UPDATE",[cliente]);
+        if(!conta.rows.length) throw new Conflito("Conta indisponível.");
+        const plano=await c.query(
+          `SELECT 1 FROM ${schema}.painel_planos WHERE cliente_id=$1 AND assinatura IS NOT NULL
+           AND NOT encerrada AND proxima>now() AND estado IN ('active','trialing') FOR SHARE`,[cliente]);
+        if(!plano.rows.length) throw new Conflito("Ative sua assinatura para pedir curadoria.");
+      }
       const item = (
         await c.query(
-          `SELECT s.nome,p.numero FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id JOIN ${schema}.painel_servicos s ON s.id=$3 AND s.negociar AND s.removido_em IS NULL WHERE u.id=$1 AND u.ativo AND p.id=$2 FOR UPDATE OF p`,
-          [cliente, b.processo, b.servico],
+          `SELECT s.nome,p.numero FROM public.painel_usuarios u JOIN public.processos p ON p.owner_uid=u.user_id JOIN ${schema}.painel_servicos s ON s.id=$3 AND (s.negociar OR ($4 AND s.valor IS NOT NULL)) AND s.removido_em IS NULL WHERE u.id=$1 AND u.ativo AND p.id=$2 FOR UPDATE OF p`,
+          [cliente, b.processo, b.servico, b.gratuita],
         )
       ).rows[0];
       if (!item)
         throw new Conflito(
           "Confira o processo e a disponibilidade do serviço.",
         );
+      const numero=String(item.numero).replace(/\D/g,"");
+      let vaga=0;
+      if(b.gratuita){
+        if(item.nome.trim().toLowerCase()!=="curadoria por processo" || numero.length!==20)
+          throw new Conflito("Serviço ou número CNJ incompatível com a gratuidade.");
+        const usos=await c.query(`SELECT g.numero,g.vaga,m.envio FROM ${schema}.painel_curadorias_gratis g
+          JOIN public.painel_chat m ON m.id=g.mensagem WHERE g.cliente_id=$1`,[cliente]);
+        if(usos.rows.some(r=>r.numero===numero && r.envio===b.id))
+          return await fim({gratuita:true,existente:true});
+        if(usos.rows.some(r=>r.numero===numero) || usos.rows.length>=2)
+          throw new Conflito("Gratuidade já utilizada. Atualize a página. Nenhuma cobrança foi feita.");
+        vaga=usos.rows.some(r=>r.vaga===1)?2:1;
+      }
       const aberto = (
         await c.query(
           `SELECT 1 FROM ${schema}.painel_orcamentos WHERE cliente_id=$1 AND processo_id=$2 AND servico=$3 AND pedido IS NULL`,
           [cliente, b.processo, b.servico],
         )
       ).rowCount;
+      if (aberto && b.gratuita) throw new Conflito("Há um orçamento em aberto. Consulte o chat antes de continuar. Sua gratuidade foi preservada.");
       if (aberto) return await fim({ existente: true });
       const texto =
-        "Solicitação de orçamento · " +
+        (b.gratuita ? "Curadoria gratuita ("+vaga+"/2) · Sem cobrança · " : "Solicitação de orçamento · ") +
         item.nome +
         "\nProcesso " +
         cnjRelatorio(item.numero) +
@@ -91,6 +115,11 @@ export async function negociar(
           ],
         )
       ).rows[0];
+      if(b.gratuita){
+        await c.query(`INSERT INTO ${schema}.painel_curadorias_gratis(cliente_id,numero,vaga,mensagem)
+          VALUES($1,$2,$3,$4)`,[cliente,numero,vaga,msg.id]);
+        return await fim({gratuita:true});
+      }
       await c.query(
         `INSERT INTO ${schema}.painel_orcamentos(cliente_id,processo_id,servico,solicitacao) VALUES($1,$2,$3,$4)`,
         [cliente, b.processo, b.servico, msg.id],

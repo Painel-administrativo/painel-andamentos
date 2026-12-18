@@ -7,7 +7,7 @@ const recursos = [
   [FolderOpen,"Carteira de processos","Importe uma planilha ou cadastre pelo número CNJ. Use apelidos para encontrar cada caso com facilidade."],
   [FileText,"Publicações do DJEN","Leia o texto das publicações dos processos ativos e marque o que já foi lido ou informado ao cliente."],
   [CalendarDays,"Cálculo de prazos","Escolha dias úteis ou corridos, confira as suspensões cadastradas e ajuste o vencimento quando necessário."],
-  [MessagesSquare,"Curadoria pelo chat","Peça ajuda com um processo, combine o valor do serviço e troque arquivos e mensagens com a equipe."],
+  [MessagesSquare,"Curadoria pelo chat","Escolha dois processos para receber uma curadoria gratuita em cada um. Troque arquivos e mensagens com a equipe."],
 ] as const;
 
 const perguntas = [
@@ -15,7 +15,7 @@ const perguntas = [
   ["Quando começa a cobrança?","A primeira assinatura tem 30 dias gratuitos. Depois desse período, o cartão cadastrado será cobrado mensalmente em R$ 49,99. Você pode cancelar a assinatura pelo painel."],
   ["Quais processos entram no limite de 500?","O limite é por advogado e inclui os processos pausados. Você pode organizar a carteira e decidir quais processos manter em acompanhamento."],
   ["Como são feitas as consultas?","O PRAZZO busca diariamente as publicações dos processos ativos no Diário de Justiça Eletrônico Nacional (DJEN). Confira as intimações nos canais oficiais e valide os prazos de cada caso."],
-  ["A curadoria faz parte do plano?","A curadoria por processo é opcional e cobrada à parte. Você também pode solicitar serviços como petições, GRERJ e cálculos trabalhistas. Combine o preço e a entrega no chat antes de contratar."],
+  ["A curadoria faz parte do plano?","Sua assinatura inclui uma curadoria gratuita por processo em dois processos diferentes, uma única vez por conta. O benefício não se renova mensalmente. Outras curadorias são combinadas no chat. Você também pode solicitar serviços como petições, GRERJ e cálculos trabalhistas. Combine o preço e a entrega no chat antes de contratar."],
 ] as const;
 
 function Criar(){return <a className="pz-cta" href="#/cadastro">Criar minha conta <ArrowRight size={18}/></a>}
@@ -39,6 +39,7 @@ export default function Apresentacao(){
             <p className="pz-label">Gestão processual para advogados</p>
             <h1>Seus processos,<br/>publicações e prazos<br/><em>em um só lugar.</em></h1>
             <p className="pz-lead">Acompanhe até 500 processos, receba as publicações do DJEN e organize seus prazos por R$ 49,99 ao mês.</p>
+            <p className="mt-5 max-w-md flex items-start gap-3 rounded-xl border border-teal-700/20 bg-teal-50 px-4 py-3 text-sm text-teal-950"><MessagesSquare size={21} className="mt-0.5"/><span><strong className="block text-base">2 curadorias grátis com a assinatura</strong>Uma solicitação em cada um de dois processos diferentes. Benefício único por conta.</span></p>
             <div className="pz-actions"><Criar/><button onClick={()=>ir("recursos")}>Conhecer o PRAZZO <ChevronDown size={16}/></button></div>
             <p className="pz-fine"><Check size={16}/> 30 dias grátis na primeira assinatura com cartão</p>
           </div>
@@ -58,9 +59,9 @@ export default function Apresentacao(){
             <p className="pz-label">Plano mensal</p>
             <h2>R$ 49,99 <small>/ mês</small></h2>
             <p>30 dias grátis na primeira assinatura. Cadastre seu cartão para ativar.</p>
-            <ul>{["Até 500 processos por advogado","Consulta diária ao DJEN","Calendário e cálculo de prazos","Cancelamento pelo painel"].map(l=><li key={l}><Check size={18}/>{l}</li>)}</ul>
+            <ul>{["Até 500 processos por advogado","Uma curadoria grátis em cada um de dois processos por conta","Consulta diária ao DJEN","Calendário e cálculo de prazos","Cancelamento pelo painel"].map(l=><li key={l}><Check size={18}/>{l}</li>)}</ul>
             <Criar/>
-            <p>Curadoria e serviços avulsos são cobrados à parte, com preço a combinar no chat.</p>
+            <p>Curadorias adicionais e outros serviços são cobrados à parte.</p>
           </div>
           <div id="duvidas">
             <p className="pz-label">Dúvidas frequentes</p><h2>Antes de começar</h2>

@@ -14,6 +14,7 @@ import { cnjRelatorio } from "@shared/relatorios";
 
 export function SolicitarOrcamento({
   live,
+  gratuita=false,
   servico,
   processo,
   instrucoes,
@@ -22,6 +23,7 @@ export function SolicitarOrcamento({
   limpar,
 }: {
   live: boolean;
+  gratuita?: boolean;
   servico: { id: string; nome: string };
   processo?: { id: string; numero: string };
   instrucoes: string;
@@ -39,6 +41,7 @@ export function SolicitarOrcamento({
       return (
         await apiRequest("POST", "/api/portal/stripe", {
           acao: "orcamento",
+          gratuita,
           id,
           live,
           servico: servico.id,
@@ -47,6 +50,9 @@ export function SolicitarOrcamento({
           documento,
         })
       ).json();
+    },
+    onSettled: () => {
+      if(gratuita) void queryClient.invalidateQueries({queryKey:["/api/portal/stripe"]});
     },
     onSuccess: (r) => {
       if (!r.existente) limpar();
@@ -69,7 +75,7 @@ export function SolicitarOrcamento({
           abrir(true);
         }}
       >
-        Solicitar orçamento
+        {gratuita?"Pedir curadoria grátis":"Solicitar orçamento"}
       </Button>
       <DialogContent
         className={
@@ -82,10 +88,10 @@ export function SolicitarOrcamento({
           <DialogTitle>Chat com Cesar</DialogTitle>
           <DialogDescription>
             {m.isSuccess
-              ? m.data.existente
+              ? m.data.gratuita ? "Curadoria gratuita registrada. Acompanhe a resposta aqui no chat." : m.data.existente
                 ? "Já existe uma negociação. Os novos dados não foram enviados. Continue pelo chat."
                 : "Orçamento solicitado sem cobrança."
-              : "Confira a mensagem. Só haverá cobrança se você aceitar uma proposta e autorizar o pagamento."}
+              : gratuita ? "Esta solicitação usa uma das duas curadorias gratuitas da conta. Não haverá cobrança." : "Confira a mensagem. Só haverá cobrança se você aceitar uma proposta e autorizar o pagamento."}
           </DialogDescription>
         </div>
         {m.isSuccess ? (
@@ -108,7 +114,7 @@ export function SolicitarOrcamento({
               disabled={!processo || bloqueado || m.isPending}
               onClick={() => m.mutate()}
             >
-              {m.isPending ? "Enviando…" : "Enviar solicitação no chat"}
+              {m.isPending ? "Enviando…" : gratuita ? "Confirmar curadoria gratuita" : "Enviar solicitação no chat"}
             </Button>
             <Button
               variant="outline"

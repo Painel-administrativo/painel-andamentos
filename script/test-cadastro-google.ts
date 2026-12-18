@@ -90,5 +90,38 @@ try{
  const redirect=await original(root+'confirmar-email?code=simulado',{redirect:'manual'});
  assert.equal(redirect.headers.get('location'),origin+'/?login=email');
  assert.equal(redirect.headers.get('set-cookie'),null);
+ let alterou=false;
+ globalThis.fetch=async(url,init)=>{
+   const alvo=new URL(String(url));
+   assert.equal(alvo.hostname,'provider.test');
+   if(alvo.pathname==='/auth/v1/recover'){
+     assert.equal(alvo.searchParams.get("redirect_to"),origin+"/api/auth/callback");
+     assert.ok(JSON.parse(String(init?.body)).code_challenge);
+     return Response.json({});
+   }
+   if(alvo.pathname==='/auth/v1/token'){
+     const body=JSON.parse(String(init?.body));
+     assert.equal(body.auth_code,"simulado");assert.ok(body.code_verifier);
+     return Response.json({access_token:"fixture",refresh_token:"fixture",expires_in:3600,token_type:"bearer",user:{id:"teste"}});
+   }
+   if(alvo.pathname==='/auth/v1/user'){
+     assert.equal(JSON.parse(String(init?.body)).password,"teste-local-1234");alterou=true;
+     return Response.json({id:"teste"});
+   }
+   if(alvo.pathname==='/auth/v1/logout')return new Response(null,{status:204});
+   throw Error("rota inesperada");
+ };
+ const post=(rota:string,body:object,cookie="")=>original(root+rota,{method:"POST",headers:{origin,cookie,"content-type":"application/json"},body:JSON.stringify(body)});
+ const nova={password:"teste-local-1234"};
+ assert.equal((await post("redefinir",nova)).status,400);
+ const rec=await post("recuperar",{email:"conta@example.org"});
+ assert.equal(rec.status,202);
+ const cookie=rec.headers.get("set-cookie")!.split(";")[0];
+ const cb=await original(root+"callback?code=simulado",{headers:{cookie},redirect:"manual"});
+ assert.equal(cb.headers.get("location"),origin+"/?login=reset");
+ const ticket=cb.headers.getSetCookie().find(h=>h.startsWith("__Host-painel-redefinir="))!.split(";")[0];
+ assert.equal((await post("redefinir",{password:"curta"},ticket)).status,400);
+ assert.equal((await post("redefinir",nova,ticket)).status,200);
+ assert.ok(alterou);
  console.log('PASS cadastro por e-mail, confirmação, limites e origem');
 }finally{globalThis.fetch=original;server.close();server.closeAllConnections();}
