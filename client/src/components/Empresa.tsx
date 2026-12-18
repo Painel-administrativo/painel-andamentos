@@ -1,5 +1,14 @@
 const empresa = "Cesar Heitor Rodrigues de Faria, Editor Ltda.";
 
+export function Documentos() {
+  return (
+    <nav aria-label="Documentos do PRAZZO" className="flex flex-wrap justify-center gap-x-5 gap-y-2 py-2 text-sm font-medium text-foreground">
+      <a className="underline underline-offset-4" href="/privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>
+      <a className="underline underline-offset-4" href="/termos.html" target="_blank" rel="noopener noreferrer">Termos de Uso</a>
+    </nav>
+  );
+}
+
 /** Rodapé com a identificação da empresa responsável pelo PRAZZO. */
 export function Empresa() {
   return (
@@ -11,6 +20,7 @@ export function Empresa() {
         O <strong className="font-semibold text-foreground">PRAZZO</strong> é um produto da{" "}
         Editora Cesar Faria. <span className="whitespace-nowrap">CNPJ <span className="tabular-nums">07.994.885/0001-30</span></span>
       </p>
+      <Documentos />
       <details className="mt-1">
         <summary className="mx-auto w-fit cursor-pointer hover:underline">
           Dados da empresa
