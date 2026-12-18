@@ -1,0 +1,31 @@
+name: Avisos da carteira
+on:
+  schedule:
+    - cron: '0,30 10-23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: avisos-carteira
+  cancel-in-progress: false
+jobs:
+  avisar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Processar assinantes em lotes a partir das 7h de Brasília
+        env:
+          TOKEN: ${{ secrets.AUTH_AUTOMATION_TOKEN }}
+        run: |
+          set -eu
+          cursor=''
+          erros=0
+          while true; do
+            resposta=$(curl -fsS --max-time 55 -H "x-automation-token: $TOKEN" -H "Content-Type: application/json" --data "$(jq -nc --arg apos "$cursor" '{apos:$apos}')" https://prazzo.app.br/api/avisos/rodada)
+            erros=$((erros + $(jq -e '.falhas | numbers' <<< "$resposta")))
+            jq '{aceitos,falhas}' <<< "$resposta"
+            cursor=$(jq -r '.proximo // empty' <<< "$resposta")
+            [ -n "$cursor" ] || break
+          done
+          test "$erros" -eq 0
