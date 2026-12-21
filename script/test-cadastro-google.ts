@@ -65,6 +65,17 @@ let limitado=false;
 globalThis.fetch=async(url,init)=>{
  const alvo=new URL(String(url));
  assert.equal(alvo.hostname,'provider.test');
+ if(alvo.pathname==='/auth/v1/token'){
+   return Response.json({msg:"Email not confirmed",error_code:"email_not_confirmed"},{status:400});
+ }
+ if(alvo.pathname==='/auth/v1/resend'){
+   const body=JSON.parse(String(init?.body));
+   assert.equal(body.type,'signup');
+   assert.equal(body.email,'conta@example.org');
+   assert.equal(alvo.searchParams.get('redirect_to'),origin+'/api/auth/confirmar-email');
+   if(limitado)return Response.json({msg:"rate limit",error_code:"over_email_send_rate_limit"},{status:429});
+   return Response.json({});
+ }
  assert.equal(alvo.pathname,'/auth/v1/signup');
  assert.equal(alvo.searchParams.get('redirect_to'),origin+'/api/auth/confirmar-email');
  envios++;
@@ -87,6 +98,21 @@ try{
  assert.match((await limite.json()).error,/limitou os envios/);
  assert.equal(limite.headers.get("set-cookie"),null);
  assert.equal(envios,2);
+ const repetir=(extra={},site=origin)=>original(root+'reenviar-confirmacao',{method:'POST',headers:{origin:site,'content-type':'application/json'},body:JSON.stringify({email:'Conta@example.org',...extra})});
+ assert.equal((await repetir()).status,429);
+ limitado=false;
+ assert.equal((await repetir({type:'recovery'})).status,400);
+ assert.equal((await repetir({email:'invalido'})).status,400);
+ assert.equal((await repetir({},'https://outra.test')).status,403);
+ liberado=false;assert.equal((await repetir()).status,429);liberado=true;
+ const novo=await repetir();
+ assert.equal(novo.status,202);
+ assert.equal(novo.headers.get('set-cookie'),null);
+ const semConfirmar=await original(root+'password',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify({email:'conta@example.org',password:'teste-local-1234'})});
+ assert.equal(semConfirmar.status,409);
+ assert.match((await semConfirmar.json()).error,/Confirme seu e-mail/);
+ assert.equal(semConfirmar.headers.get('set-cookie'),null);
+ assert.equal((await original(root+"confirmar-email",{redirect:"manual"})).headers.get("location"),origin+"/?login=email-check#/entrar");
  const redirect=await original(root+'confirmar-email?code=simulado',{redirect:'manual'});
  assert.equal(redirect.headers.get('location'),origin+'/?login=email');
  assert.equal(redirect.headers.get('set-cookie'),null);

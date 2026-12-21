@@ -9,7 +9,7 @@ import { BrandMark } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Bell, CalendarClock, LockKeyhole, LogOut, Scale } from "lucide-react";
+import { Bell, MailCheck, CalendarClock, LockKeyhole, LogOut, Scale } from "lucide-react";
 
 type Session = {expiresAt:number;uid:string;email:string;nome:string;role:'admin'|'usuario'};
 const AuthContext = createContext<{logout:()=>Promise<void>;busy:boolean;user:Session|null}>({logout:async()=>{},busy:false,user:null});
@@ -56,12 +56,22 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     const timer=setTimeout(()=>setPausa(0),Math.max(0,pausa-Date.now()));
     return ()=>clearTimeout(timer);
   },[pausa]);
+  const [pendente,aguardarEmail]=useState<string|null>(null);
+  const [segundos,contar]=useState(0);
+  useEffect(()=>{
+    if(!pausa){contar(0);return;}
+    const atualizar=()=>contar(Math.max(0,Math.ceil((pausa-Date.now())/1000)));
+    atualizar();
+    const id=window.setInterval(atualizar,1000);
+    return ()=>window.clearInterval(id);
+  },[pausa]);
   const [confirmacao, setConfirmacao] = useState("");
   const epoch = useRef(0);
   const identity=useRef<string|null>(null);
   const form = useForm({ resolver: zodResolver(loginInput), defaultValues: { email: "", password: "" } });
   useEffect(()=>{
     function navegar(){
+      aguardarEmail(null);
       setApresentar(location.hash==="#/conhecer");
       if(identity.current && ["#/cadastro","#/entrar"].includes(location.hash)){
         location.replace("#/");
@@ -114,8 +124,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       } catch { /* Navegador com armazenamento desativado */ }
     }
     if(result==="reset-failed")setError("Link expirado. Solicite outro em Esqueci minha senha.");
+    if (result === "email-check") setAviso("Entre com seu e-mail e senha. Se a confirmação ainda estiver pendente, solicite um novo link.");
     if (result === "email") setAviso("Entre com seu e-mail e senha para concluir o acesso.");
-    if (result === "email-failed") setError("O link de confirmação é inválido ou expirou. Tente novamente.");
+    if (result === "email-failed") setError("O link de confirmação é inválido ou expirou. Use o link mais recente ou solicite outro abaixo.");
     if (result === "failed") setError("Não foi possível concluir o acesso. Tente novamente com o Google. Se sua conta estiver bloqueada, procure a administração.");
     if (location.search) history.replaceState(null, "", location.pathname + (location.hash || "#/"));
     void check();
@@ -142,16 +153,34 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         await apiRequest("POST","/api/auth/signup",dados.data);
         setPausa(Date.now()+60000);
         setCadastro(false);
-        setAviso("Se o endereço estiver disponível, você receberá um link de confirmação. Confira também o spam. Depois, entre com sua senha. Se já tiver conta, use o método de acesso original.");
+        aguardarEmail(dados.data.email);
         return;
       }
       const result = await (await apiRequest("POST", "/api/auth/password", value)).json();
       voltarAoPainel(); clear(); identity.current=result.uid;setSession(result); form.reset();
     } catch (e) {
+      if(!cadastro && (e as {status?:number}).status===409){
+        aguardarEmail(value.email);
+        setAviso("Seu acesso está pendente de confirmação.");
+        return;
+      }
       if(cadastro && (e as {status?:number}).status===429)setPausa(Date.now()+60000);
       setError((e as Error).message);
     }
     finally { enviando.current=false; setBusy(false); form.setValue("password", ""); setConfirmacao(""); }
+  }
+  async function reenviar(email:string){
+    if(enviando.current || pausa>Date.now())return;
+    enviando.current=true;
+    setBusy(true);setAviso("");setError("");
+    try {
+      await apiRequest("POST","/api/auth/reenviar-confirmacao",{email});
+      setAviso("Se houver um cadastro pendente, você receberá uma nova mensagem. Use o link mais recente.");
+      setPausa(Date.now()+60000);
+    }catch(e){
+      if((e as {status?:number}).status===429)setPausa(Date.now()+60000);
+      setError((e as Error).message);
+    }finally{enviando.current=false;setBusy(false);}
   }
   async function googleLogin() {
     setBusy(true); setError("");
@@ -217,6 +246,34 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <Empresa />
     </div>
   </AuthContext.Provider>;
+  if(pendente!==null){
+    const voltar=(novo:boolean)=>{
+      setCadastro(novo);setInicio(false);setError("");setAviso("");aguardarEmail(null);
+      form.reset({email:pendente,password:""});
+      history.replaceState(null,"",location.pathname+(novo?"#/cadastro":"#/entrar"));
+    };
+    return <div className="flex flex-col min-h-dvh app-backdrop">
+      <main className="flex-1 grid place-items-center p-4">
+        <section aria-labelledby="confirmar-email" className="w-full max-w-md space-y-5 rounded-2xl border bg-card p-5 sm:p-8 text-center shadow-xl">
+          <MailCheck aria-hidden="true" className="mx-auto h-14 w-14 rounded-2xl bg-primary/10 p-3 text-primary"/>
+          <h1 id="confirmar-email" tabIndex={-1} autoFocus className="text-2xl font-bold">Confirme seu e-mail</h1>
+          {aviso&&<p role="status" className="text-sm font-medium text-primary">{aviso}</p>}
+          <p className="text-sm">Para concluir o cadastro, abra a mensagem do PRAZZO em
+            <strong className="block mt-2 [overflow-wrap:anywhere]">{pendente}</strong>
+          </p>
+          <p className="text-sm text-muted-foreground">Clique no link de confirmação e entre com sua senha. Se a mensagem não chegar, confira o spam e o lixo eletrônico.</p>
+          {error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+          <div className="space-y-2">
+            <Button className="w-full" disabled={busy} onClick={()=>voltar(false)}>Já confirmei, entrar</Button>
+            <Button variant="outline" className="w-full h-auto whitespace-normal" disabled={busy||!!pausa}
+              onClick={()=>reenviar(pendente)}>{busy?"Aguarde…":pausa?"Reenviar em "+segundos+" s":"Reenviar e-mail de confirmação"}</Button>
+            <Button variant="ghost" disabled={busy} onClick={()=>voltar(true)}>Corrigir endereço de e-mail</Button>
+          </div>
+          <p className="text-xs text-muted-foreground">Já tem conta? Entre pelo método usado no primeiro acesso.</p>
+        </section>
+      </main><Empresa />
+    </div>;
+  }
   if (inicio && !aviso && !error) return <Apresentacao/>;
   return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop"><a className="mx-auto mt-4 text-sm text-primary underline" href="#/conhecer">Voltar à apresentação</a><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
     <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)]">
@@ -256,6 +313,11 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         </div>}
         <Button className="w-full min-h-10" variant="outline" type="submit" disabled={busy || (cadastro && !!pausa)} data-testid="button-login">{busy ? "Aguarde…" : cadastro && pausa ? "Aguarde antes de solicitar outro link" : cadastro ? "Cadastrar com e-mail" : "Entrar com senha"}</Button>
       </form></Form>
+      {!cadastro && <Button type="button" variant="ghost" className="w-full h-auto whitespace-normal text-primary underline" disabled={busy}
+        onClick={async()=>{
+          if(!await form.trigger("email",{shouldFocus:true}))return;
+          form.setValue("password","");setError("");setAviso("");aguardarEmail(form.getValues("email"));
+        }}>Não recebi o e-mail de confirmação</Button>}
       {!cadastro && <Button type="button" variant="ghost" className="w-full text-primary underline" disabled={busy}
         onClick={()=>{form.setValue("password","");setAviso("");setError("");modo("pedir");}}>Esqueci minha senha</Button>}
       {error && <p className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert" data-testid="text-error">{error}</p>}

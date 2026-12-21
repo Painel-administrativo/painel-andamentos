@@ -229,9 +229,30 @@ export function createProductionAuth(
       res.status(202).json({ok:true});
     }catch{res.status(503).json({error:"Não foi possível iniciar o cadastro. Tente novamente mais tarde."});}
   });
+  app.post("/api/auth/reenviar-confirmacao", async (req,res) => {
+    if(!access)return res.sendStatus(403);
+    const input=signupInput.pick({email:true}).strict().safeParse(req.body);
+    if(!input.success)return res.status(400).json({error:"Informe um e-mail válido."});
+    const email=input.data.email.toLowerCase();
+    res.set("Cache-Control","no-store");
+    const limite=()=>res.set("Retry-After","60").status(429).json({error:"Aguarde um minuto antes de solicitar outro link. Confira também o spam."});
+    try {
+      if(!await sessions.allowLogin("reenviar"))return limite();
+      const {error}=await client().auth.auth.resend({
+        type:"signup", email, options:{emailRedirectTo:providerOrigin+"/api/auth/confirmar-email"}
+      });
+      if(error?.status===429)return limite();
+      // Resposta uniforme para conta inexistente, já confirmada ou pendente.
+      if(error && !["user_not_found","email_exists","email_already_confirmed","user_already_exists"].includes(error.code||""))throw Error();
+      return res.status(202).json({ok:true});
+    } catch {
+      return res.status(503).json({error:"Não foi possível solicitar outro link agora. Tente novamente mais tarde."});
+    }
+  });
   // O provedor valida o link. O usuário faz login com senha inclusive se
   // abriu a mensagem em outro dispositivo. Este retorno não concede sessão.
   app.get("/api/auth/confirmar-email",(req,res)=>{
+    if(!req.query.error && !req.query.code)return res.redirect(303,origin+"/?login=email-check#/entrar");
     const ok=typeof req.query.code==="string" && !!req.query.code && !req.query.error;
     res.redirect(303,origin+"/?login="+(ok?"email":"email-failed"));
   });
@@ -284,6 +305,9 @@ export function createProductionAuth(
     }
     try {
       const { data, error } = await client().auth.auth.signInWithPassword(input.data);
+      if(error?.code==="email_not_confirmed"){
+        return res.status(409).json({error:"Confirme seu e-mail antes de entrar. Abra a mensagem do PRAZZO ou solicite outro link."});
+      }
       if (error || !data.session || !await resolve(data.user,"email")) {
         res.status(403).json({ error: "Credenciais inválidas ou conta sem autorização." }); return;
       }
