@@ -20,7 +20,13 @@ export function pdfNoVisualizador(html:string,base:string) {
  return urlOficial(new URL(decodificar(path),base).toString());
 }
 export class ErroImportacao extends Error {
- constructor(public codigo:string,mensagem:string) {super(mensagem);this.name="ErroImportacao";}
+ constructor(public codigo:string,mensagem:string,public aguardarSegundos?:number) {super(mensagem);this.name="ErroImportacao";}
+}
+// Retry-After may be seconds or an HTTP date; bound it so a hostile value cannot stall the job.
+export function segundosRetryAfter(valor:string|null,agora=Date.now()) {
+ if(!valor) return undefined;
+ const n=/^\d+$/.test(valor.trim())?Number(valor.trim()):Math.ceil((Date.parse(valor)-agora)/1000);
+ return Number.isFinite(n)?Math.min(Math.max(n,1),300):undefined;
 }
 export function diagnosticoImportacao(e:unknown) {
  if(e instanceof ErroImportacao) return `[${e.codigo}] ${e.message}`;
@@ -52,6 +58,8 @@ export async function baixarDocumento(url:string,transport:typeof fetch=fetch) {
    }
    if(!r.ok) {
     await r.body?.cancel();
+    // The court throttles bursts. Report it distinctly so the caller can wait and try again.
+    if(r.status===429) throw new ErroImportacao("FONTE_HTTP_429","Fonte limitou as consultas (HTTP 429). Tente novamente mais tarde; a captura permanece não confirmada.",segundosRetryAfter(r.headers.get("retry-after")));
     // A missing generated file is not evidence of an edition-free day.
     // Reopen the viewer once to obtain a fresh temporary address.
     if(tentativa===0 && atual!==inicial && r.status===404 && /\/consultadje\/handlers\/DownloadPdf\.ashx$/i.test(new URL(atual).pathname)) {renovar=true;break;}

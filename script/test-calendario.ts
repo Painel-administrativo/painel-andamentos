@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {urlOficial,baixarDocumento,pdfNoVisualizador,extrairPropostas,lerPdf,linkCaderno,ErroImportacao,diagnosticoImportacao} from "../server/calendario-importacao";
+import {urlOficial,baixarDocumento,pdfNoVisualizador,extrairPropostas,lerPdf,linkCaderno,ErroImportacao,diagnosticoImportacao,segundosRetryAfter} from "../server/calendario-importacao";
 import {regraSchema,montarCalendario,resumoPrazo,type RegraCalendario} from "../shared/calendario";
 import {calcularDatasPrazo,formatarBR} from "../shared/prazos";
 
@@ -15,6 +15,10 @@ assert.equal(b.bytes.toString(),'%PDF-test');assert.equal(chamadas,2);
 await assert.rejects(()=>baixarDocumento(source,async()=>new Response(null,{status:302,headers:{location:'https://evil.com/document'}})));
 await assert.rejects(()=>baixarDocumento(source,async()=>new Response('Unavailable',{status:503})));
 await assert.rejects(()=>baixarDocumento(source,async()=>new Response('not a PDF')));
+// Court throttling must be reported distinctly (and bounded) so automation can wait and retry.
+await assert.rejects(()=>baixarDocumento(source,async()=>new Response('Too many',{status:429,headers:{'retry-after':'90'}})),(e:any)=>e instanceof ErroImportacao&&e.codigo==='FONTE_HTTP_429'&&e.aguardarSegundos===90);
+assert.equal(segundosRetryAfter(null),undefined);assert.equal(segundosRetryAfter('99999'),300);assert.equal(segundosRetryAfter('abc'),undefined);
+assert.equal(segundosRetryAfter(new Date(1_000_000+30_000).toUTCString(),1_000_000),30);
 await assert.rejects(()=>baixarDocumento(source,async()=>new Response('x',{headers:{'content-length':'8000001'}})));
 // Temporary files must retain viewer session/affinity; refresh a missing file once.
 const requests:{url:string;cookie:string|undefined}[]=[];

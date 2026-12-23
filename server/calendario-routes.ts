@@ -3,7 +3,7 @@ import type {Express} from "express";
 import type {Pool,PoolClient} from "pg";
 import {z} from "zod";
 import {regraSchema,resumoPrazo,type RegraCalendario} from "../shared/calendario";
-import {baixarDocumento,lerPdf,hash,urlOficial,linkCaderno,diagnosticoImportacao} from "./calendario-importacao";
+import {baixarDocumento,lerPdf,hash,urlOficial,linkCaderno,diagnosticoImportacao,ErroImportacao} from "./calendario-importacao";
 import {SUSPENSOES_CONFIRMADAS} from "../client/src/lib/calendario-forense";
 const uuid=z.string().uuid();
 const importarSchema=z.object({fonte:z.string().max(2000),titulo:z.string().trim().min(3).max(200),pdfBase64:z.string().max(4_000_000).optional()}).strict();
@@ -72,7 +72,14 @@ export async function revisar(pool:Pool,id:string,input:z.infer<typeof revisaoSc
  }catch(e){await db.query("ROLLBACK");throw e;}finally{db.release();}
 }
 export function registrarCalendario(app:Express,pool:Pool) {
- const erro=(res:any,e:any)=>res.status(e?.code==="23505"?409:400).json({error:e?.code==="23505"?"Já há regra ativa com este ato e alcance. Revise/revogue o registro anterior antes de aprovar outro.":e instanceof z.ZodError?"Confira os campos, as datas e a confirmação da revisão.":e?.code?"Banco indisponível para esta operação.":e instanceof Error&&!e.message.includes("password")?e.message:"Não foi possível concluir a operação."});
+ const erro=(res:any,e:any)=>{
+  // Source throttling is temporary, not a bad request: answer 429 so automation can wait and retry.
+  if(e instanceof ErroImportacao && e.codigo==="FONTE_HTTP_429") {
+   if(e.aguardarSegundos) res.set("Retry-After",String(e.aguardarSegundos));
+   return res.status(429).json({error:e.message});
+  }
+  return res.status(e?.code==="23505"?409:400).json({error:e?.code==="23505"?"Já há regra ativa com este ato e alcance. Revise/revogue o registro anterior antes de aprovar outro.":e instanceof z.ZodError?"Confira os campos, as datas e a confirmação da revisão.":e?.code?"Banco indisponível para esta operação.":e instanceof Error&&!e.message.includes("password")?e.message:"Não foi possível concluir a operação."});
+ };
  app.get("/api/calendario/regras",async(_req,res)=>{try{res.json({items:await regras(pool)});}catch{res.status(503).json({error:"Calendário de suspensões indisponível."});}});
  app.get("/api/calendario",async(req,res)=>{
   try {
