@@ -13,6 +13,8 @@ insert into painel_usuarios(user_id) values ('a'),('b');`);
 await db.exec(readFileSync("scripts/chat-privado.sql", "utf8"));
 await db.exec(readFileSync("scripts/chat-pdf.sql", "utf8"));
 await db.exec(readFileSync("scripts/chat-urgencias.sql", "utf8"));
+await db.exec("create schema stripe_live");
+await db.exec(readFileSync("scripts/curadoria-gratuita.sql","utf8"));
 const [a, b] = (
   await db.query("select * from painel_usuarios order by user_id")
 ).rows;
@@ -151,6 +153,24 @@ try {
   );
   assert.equal((await mensagens("a")).length, 2);
   console.log("Urgências OK");
+  const textoGratis="Curadoria gratuita (1/2) · Sem cobrança · Curadoria por processo\nProcesso 0803460-57.2022.8.19.0075\n\nRevisar prazo";
+  await call("a","",{texto:textoGratis,envio:crypto.randomUUID()});
+  const resumoGratis=async()=> (await (await call("admin","?resumo=1")).json()).find(r=>r.cliente_id===a.id);
+  assert.equal((await resumoGratis()).curadorias,0);
+  const solicitacaoGratis=(await db.query("select id from painel_chat where texto=$1",[textoGratis])).rows[0];
+  await db.query("insert into painel_curadorias_gratis(cliente_id,numero,vaga,mensagem) values($1,'08034605720228190075',1,$2)",[a.id,solicitacaoGratis.id]);
+  assert.equal((await resumoGratis()).curadorias,1);
+  for(const [ator,path] of [["admin",url],["a",""]]){
+    const item=(await (await call(ator,path)).json()).mensagens.at(-1);
+    assert.equal(item.vaga_curadoria,1);
+    assert.equal(item.processo_curadoria,"08034605720228190075");
+    assert.equal(item.texto,textoGratis);
+  }
+  assert.equal((await (await call("b")).json()).mensagens.some(m=>m.vaga_curadoria),false);
+  await call("admin",url,{lido:solicitacaoGratis.id});
+  assert.equal((await resumoGratis()).curadorias,0);
+  assert.equal((await (await call("admin",url)).json()).mensagens.at(-1).vaga_curadoria,1);
+  console.log("PASS: destaque autenticado, isolamento, leitura e histórico");
   const parte=2097152;
   const todas=async()=> (await (await call("a")).json()).mensagens;
   const tamanho=100*1024*1024;

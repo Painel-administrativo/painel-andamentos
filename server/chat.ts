@@ -91,6 +91,9 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
     if (!ator || ator.system || !["usuario", "admin"].includes(ator.role))
       return res.sendStatus(403);
     const admin = ator.role === "admin";
+    // Só pedidos registrados pelo sistema recebem o destaque.
+    const curadorias = `LEFT JOIN ${billingSchema(ambiente === true)}.painel_curadorias_gratis g
+      ON g.mensagem=m.id AND g.cliente_id=m.cliente_id AND NOT m.administrador`;
     res.set({
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
@@ -174,7 +177,10 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
       }
       if (admin && req.method === "GET" && q.resumo) {
         const r = await db.query(
-          `SELECT cliente_id,max(criado) AS ultima,count(*) FILTER (WHERE NOT administrador AND lido IS NULL)::int AS novas FROM public.painel_chat GROUP BY cliente_id`,
+          `SELECT m.cliente_id,max(m.criado) AS ultima,
+             count(*) FILTER (WHERE NOT m.administrador AND m.lido IS NULL)::int AS novas,
+             count(g.mensagem) FILTER (WHERE m.lido IS NULL)::int AS curadorias
+           FROM public.painel_chat m ${curadorias} GROUP BY m.cliente_id`,
         );
         return res.json(r.rows);
       }
@@ -209,10 +215,11 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
           return res.send(f.arquivo);
         }
         const r = await db.query(
-          `SELECT m.id::text AS id,administrador,urgente,confirmado_em,texto,coalesce(d.nome,m.nome) AS nome,
+          `SELECT m.id::text AS id,administrador,urgente,confirmado_em,texto,
+           g.vaga AS vaga_curadoria,g.numero AS processo_curadoria,coalesce(d.nome,m.nome) AS nome,
            CASE WHEN d.id IS NOT NULL THEN 'application/pdf' ELSE m.tipo END AS tipo,
            coalesce(d.tamanho,octet_length(m.arquivo)) AS bytes,m.criado,lido
-           FROM public.painel_chat m LEFT JOIN chat_pdf.documentos d ON d.mensagem=m.id AND d.cliente=m.cliente_id
+           FROM public.painel_chat m ${curadorias} LEFT JOIN chat_pdf.documentos d ON d.mensagem=m.id AND d.cliente=m.cliente_id
            WHERE m.cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
           [cliente, q.antes ?? null],
         );

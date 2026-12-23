@@ -1,3 +1,4 @@
+import { AvisoCuradorias } from "@/components/Chat";
 import { VerificacaoAndamentos } from "@/components/VerificacaoAndamentos";
 import {Usuarios} from '@/components/Usuarios';
 import {useAuth} from '@/components/AuthGate';
@@ -474,6 +475,7 @@ export default function Home() {
       </header>
 
       <main className="mx-auto max-w-[1280px] px-4 sm:px-6 py-6">
+        {isAdmin && aba!=="usuarios" && <AvisoCuradorias ver={()=>setAba("usuarios")} />}
         {/* Barra de ações */}
         <div className={["contatos","usuarios"].includes(aba) ? "hidden" : "mb-5 flex flex-wrap items-center justify-between gap-3"}>
           <div className="flex flex-wrap items-center gap-2">
