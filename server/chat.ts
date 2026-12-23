@@ -1,3 +1,4 @@
+import { baixarParte, receberPdf } from "./chat-pdf";
 import { billingSchema } from "./servicos";
 import { incluirOrcamentos } from "./orcamentos";
 import { origemPainel } from "./origem";
@@ -13,6 +14,7 @@ const consulta = z
     cliente: z.string().uuid().optional(),
     antes: numero.optional(),
     arquivo: numero.optional(),
+    parte: z.coerce.number().int().min(0).max(49).optional(),
     urgencias: z.literal("1").optional(),
     resumo: z.literal("1").optional(),
   })
@@ -194,6 +196,7 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
           return res.json(r.rows);
         }
         if (q.arquivo) {
+          if(q.parte!==undefined)return await baixarParte(db,res,cliente,q.arquivo,q.parte);
           const f = (
             await db.query(
               "SELECT nome,tipo,arquivo FROM public.painel_chat WHERE cliente_id=$1 AND id=$2 AND arquivo IS NOT NULL",
@@ -206,7 +209,11 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
           return res.send(f.arquivo);
         }
         const r = await db.query(
-          `SELECT id::text AS id,administrador,urgente,confirmado_em,texto,nome,tipo,octet_length(arquivo) AS bytes,criado,lido FROM public.painel_chat m WHERE cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
+          `SELECT m.id::text AS id,administrador,urgente,confirmado_em,texto,coalesce(d.nome,m.nome) AS nome,
+           CASE WHEN d.id IS NOT NULL THEN 'application/pdf' ELSE m.tipo END AS tipo,
+           coalesce(d.tamanho,octet_length(m.arquivo)) AS bytes,m.criado,lido
+           FROM public.painel_chat m LEFT JOIN chat_pdf.documentos d ON d.mensagem=m.id AND d.cliente=m.cliente_id
+           WHERE m.cliente_id=$1 AND ($2::bigint IS NULL OR m.id<$2) ORDER BY m.id DESC LIMIT 41`,
           [cliente, q.antes ?? null],
         );
         if (ambiente !== undefined)
@@ -230,6 +237,7 @@ export function registrarChat(app: Express, db: Pool, ambiente?: boolean) {
         );
         return res.json({ ok: true });
       }
+      if(req.body?.parte!==undefined)return await receberPdf(db,res,cliente,admin,req.body);
       const v = validarMensagem(req.body);
       if (!v)
         return res
