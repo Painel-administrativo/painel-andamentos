@@ -1,9 +1,11 @@
+import { cnjRelatorio } from "@shared/relatorios";
 import { PARTE, LIMITE_COMUM, LIMITE_PDF } from "@shared/chat-pdf";
 import { Proposta, type Orcamento } from "./Proposta";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import {
   MessageCircle,
+  ClipboardCheck,
   ArrowLeft,
   Mic,
   Square,
@@ -24,12 +26,14 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { ler } from "./EntregaPedido";
 type Cliente = { id: string; nome: string; email: string; ativo: boolean };
-type Resumo = { cliente_id?: string; ultima?: string; novas: number };
+type Resumo = { cliente_id?: string; ultima?: string; novas: number; curadorias?: number };
 type Msg = {
   orcamento?: Orcamento;
   id: string;
   administrador: boolean;
   urgente?: boolean;
+  vaga_curadoria?: number;
+  processo_curadoria?: string;
   confirmado_em?: string;
   texto: string;
   criado: string;
@@ -49,17 +53,37 @@ const quando = (iso: string) =>
     timeStyle: "short",
   });
 const kb = (n: number) => n >= 1048576 ? (n/1048576).toFixed(1).replace(".",",")+" MB" : Math.ceil(n / 1024) + " KB";
-export function Chat({ clientes }: { clientes?: Cliente[] }) {
-  const admin = clientes !== undefined;
-  const [aberto, abrir] = useState(false),
-    [id, escolher] = useState(""),
-    [busca, buscar] = useState("");
-  const resumo = useQuery<Resumo[]>({
+function useResumo(admin:boolean,aberto=false){
+  return useQuery<Resumo[]>({
     queryKey: ["chat-resumo", admin],
     queryFn: async () => (await apiRequest("GET", api + "?resumo=1")).json(),
     refetchInterval: aberto ? 7000 : 25000,
     staleTime: 0,
   });
+}
+function contarCuradorias(dados:Resumo[]=[]){
+  return dados.reduce((n,r)=>n+(r.curadorias??0),0);
+}
+function titulo(n:number){
+  return n===1?"1 curadoria gratuita não lida":n+" curadorias gratuitas não lidas";
+}
+
+export function AvisoCuradorias({ver}:{ver:()=>void}){
+  const pedidos=contarCuradorias(useResumo(true).data);
+  if(!pedidos)return null;
+  return <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-xl border border-teal-300 bg-teal-50 px-4 py-3 text-sm font-semibold text-teal-950">
+    <ClipboardCheck size={20} aria-hidden="true"/>
+    {titulo(pedidos)}
+    <Button size="sm" className="ml-auto" onClick={ver}>Ir ao atendimento</Button>
+  </div>;
+}
+export function Chat({ clientes }: { clientes?: Cliente[] }) {
+  const admin = clientes !== undefined;
+  const [aberto, abrir] = useState(false),
+    [id, escolher] = useState(""),
+    [busca, buscar] = useState("");
+  const resumo = useResumo(admin,aberto);
+  const pedidos = contarCuradorias(resumo.data);
   const mapa = new Map((resumo.data ?? []).map((r) => [r.cliente_id, r]));
   const total = resumo.data?.reduce((s, r) => s + r.novas, 0) ?? 0;
   const lista = clientes
@@ -70,6 +94,7 @@ export function Chat({ clientes }: { clientes?: Cliente[] }) {
     )
     .sort(
       (a, b) =>
+        Number(!!mapa.get(b.id)?.curadorias)-Number(!!mapa.get(a.id)?.curadorias) ||
         (mapa.get(b.id)?.ultima ?? "").localeCompare(
           mapa.get(a.id)?.ultima ?? "",
         ) || a.nome.localeCompare(b.nome, "pt-BR"),
@@ -90,6 +115,9 @@ export function Chat({ clientes }: { clientes?: Cliente[] }) {
       >
         <MessageCircle size={17} />
         Chat
+        {pedidos>0 && <span role="status" aria-label={titulo(pedidos)} className="rounded-full bg-teal-100 text-teal-950 px-2 py-0.5 font-semibold text-xs">
+          {pedidos} {pedidos===1?"curadoria grátis":"curadorias grátis"}
+        </span>}
         {total > 0 && (
           <span className="bg-amber-300 text-slate-950 rounded-full px-2 font-bold">
             {total}
@@ -162,6 +190,9 @@ export function Chat({ clientes }: { clientes?: Cliente[] }) {
                       <strong className="block text-sm truncate">
                         {c.nome}
                       </strong>
+                      {!!r?.curadorias && <span className="my-1 inline-flex items-center gap-1 rounded-md bg-teal-100 text-teal-950 px-2 py-1 text-xs font-semibold">
+                        <ClipboardCheck size={14} aria-hidden="true"/>{titulo(r.curadorias)}
+                      </span>}
                       <span className="block text-xs truncate text-muted-foreground">
                         {c.email}
                       </span>
@@ -308,7 +339,9 @@ export function Conversa({ cliente }: { cliente?: Cliente }) {
               key={m.id}
               className={
                 "rounded-2xl px-4 py-3 shadow-sm w-fit max-w-[91%] text-sm space-y-2 " +
-                (minha
+                (m.vaga_curadoria
+                  ? "border border-teal-400 border-l-4 bg-teal-50 text-teal-950 dark:bg-teal-950 dark:text-teal-50 "+(minha?"ml-auto rounded-br-sm":"rounded-bl-sm")
+                  : minha
                   ? "ml-auto bg-cyan-900 text-white rounded-br-sm"
                   : "bg-card rounded-bl-sm border")
               }
@@ -320,7 +353,23 @@ export function Conversa({ cliente }: { cliente?: Cliente }) {
                     : "Alerta pendente de confirmação"}
                 </p>
               )}
-              {m.texto && (
+              {m.vaga_curadoria && m.processo_curadoria ? (
+                <div className="space-y-2">
+                  <h3 className="flex items-center gap-2 font-bold text-base">
+                    <ClipboardCheck size={20} className="shrink-0" aria-hidden="true"/>
+                    Curadoria gratuita solicitada
+                  </h3>
+                  <p className="text-xs font-semibold">Benefício {m.vaga_curadoria} de 2 · Sem cobrança</p>
+                  <p className="rounded-lg bg-white/80 px-3 py-2 text-teal-950 font-semibold tabular-nums [overflow-wrap:anywhere]">
+                    <span className="block text-xs font-normal">Processo</span>
+                    {cnjRelatorio(m.processo_curadoria)}
+                  </p>
+                  {m.texto.includes("\n\n") && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <strong className="block text-xs">Instruções do cliente</strong>
+                    {m.texto.slice(m.texto.indexOf("\n\n")+2)}
+                  </p>}
+                </div>
+              ) : m.texto && (
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {m.texto}
                 </p>
