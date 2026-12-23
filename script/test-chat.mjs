@@ -11,6 +11,7 @@ create table painel_planos(cliente_id uuid, assinatura text, estado text, proxim
 create table painel_usuarios(id uuid primary key default gen_random_uuid(),user_id text,nome text,email text,papel text default 'usuario',ativo boolean default true);
 insert into painel_usuarios(user_id) values ('a'),('b');`);
 await db.exec(readFileSync("scripts/chat-privado.sql", "utf8"));
+await db.exec(readFileSync("scripts/chat-pdf.sql", "utf8"));
 await db.exec(readFileSync("scripts/chat-urgencias.sql", "utf8"));
 const [a, b] = (
   await db.query("select * from painel_usuarios order by user_id")
@@ -150,6 +151,49 @@ try {
   );
   assert.equal((await mensagens("a")).length, 2);
   console.log("Urgências OK");
+  const parte=2097152;
+  const todas=async()=> (await (await call("a")).json()).mensagens;
+  const tamanho=100*1024*1024;
+  const envio=crypto.randomUUID();
+  const pdf={envio,texto:"",nome:"Autos completos.PDF",tamanho};
+  function bloco(i){
+    const buf=Buffer.alloc(parte,i+1);
+    if(!i)buf.write("%PDF-1.7\n");
+    if(i===49)buf.write("%%EOF",parte-5);
+    return buf;
+  }
+  const enviarParte=(i,extra={})=>call("admin",url,{...pdf,parte:i,base64:bloco(i).toString("base64"),...extra});
+  assert.equal((await enviarParte(0,{tamanho:tamanho+1})).status,400);
+  assert.equal((await enviarParte(0,{base64:bloco(1).toString("base64")})).status,400);
+  const antes=(await todas()).length;
+  for(let i=0;i<50;i++){
+    const r=await enviarParte(i);
+    assert.equal(r.status,200,"parte "+i);
+    assert.equal((await r.json()).completo,i===49);
+    if(i===0){
+      assert.equal((await todas()).length,antes);
+      assert.equal((await enviarParte(49)).status,409);
+      assert.equal((await enviarParte(0)).status,200);
+    }
+  }
+  assert.equal((await enviarParte(49)).status,200);
+  const depois=await todas();
+  assert.equal(depois.length,antes+1);
+  const autos=depois.find(m=>m.nome===pdf.nome);
+  assert.equal(autos.bytes,tamanho);
+  const path="?arquivo="+autos.id+"&parte=";
+  assert.equal((await call("b",path+0)).status,404);
+  for(let i=0;i<50;i++){
+    const r=await call("a",path+i);
+    assert.equal(r.status,200);
+    assert.ok(Buffer.from(await r.arrayBuffer()).equals(bloco(i)));
+  }
+  const outro={...pdf,envio:crypto.randomUUID(),tamanho:parte*2};
+  assert.equal((await call("a","",{...outro,parte:0,base64:bloco(0).toString("base64")})).status,200);
+  assert.equal((await call("a","",{...outro,parte:1,base64:bloco(49).toString("base64")})).status,200);
+  const recebido=(await todas()).find(m=>m.bytes===parte*2);
+  assert.equal((await call("admin",url+"&arquivo="+recebido.id+"&parte=1")).status,200);
+  console.log("PASS: PDF 100 MB, partes idênticas, isolamento, reenvio e retorno do cliente");
   console.log(
     "PASS: conversa privada, destinatário fixo, envio único, leitura e anexos",
   );

@@ -1,3 +1,4 @@
+import { PARTE, LIMITE_COMUM, LIMITE_PDF } from "@shared/chat-pdf";
 import { Proposta, type Orcamento } from "./Proposta";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useInfiniteQuery } from "@tanstack/react-query";
@@ -47,7 +48,7 @@ const quando = (iso: string) =>
     dateStyle: "short",
     timeStyle: "short",
   });
-const kb = (n: number) => Math.ceil(n / 1024) + " KB";
+const kb = (n: number) => n >= 1048576 ? (n/1048576).toFixed(1).replace(".",",")+" MB" : Math.ceil(n / 1024) + " KB";
 export function Chat({ clientes }: { clientes?: Cliente[] }) {
   const admin = clientes !== undefined;
   const [aberto, abrir] = useState(false),
@@ -369,10 +370,16 @@ function Arquivo({ m, url }: { m: Msg; url: string }) {
   );
   const abrir = useMutation({
     mutationFn: async (baixar: boolean) => {
-      const r = await apiRequest("GET", url);
-      if (!r.headers.get("content-disposition")?.startsWith("attachment"))
-        throw Error();
-      const link = URL.createObjectURL(await r.blob());
+      const grande=m.tipo==="application/pdf" && m.bytes>LIMITE_COMUM;
+      const partes:Blob[]=[];
+      for(let i=0;i<(grande?Math.ceil(m.bytes/PARTE):1);i++){
+        const r=await apiRequest("GET",grande?url+"&parte="+i:url);
+        if(!r.headers.get("content-disposition")?.startsWith("attachment"))throw Error();
+        const blob=await r.blob();
+        if(grande&&blob.size!==Math.min(PARTE,m.bytes-i*PARTE))throw Error();
+        partes.push(blob);
+      }
+      const link=URL.createObjectURL(grande?new Blob(partes,{type:"application/pdf"}):partes[0]);
       if (!baixar) {
         set(link);
         return;
@@ -430,6 +437,7 @@ function Compor({
   enviado: () => Promise<void>;
 }) {
   const [texto, T] = useState(""),
+    [progresso, atualizar] = useState(0),
     [arquivo, F] = useState<File | null>(null),
     [erro, E] = useState(""),
     [gravando, G] = useState(false),
@@ -472,17 +480,16 @@ function Compor({
   function escolher(f: File | null) {
     chave.current = "";
     E("");
-    if (
-      f &&
-      (!f.size ||
-        f.size > 3145728 ||
-        f.name.length > 180 ||
-        !tipos.split(",").some((ext) => f.name.toLowerCase().endsWith(ext)))
-    ) {
-      E(
-        "Arquivo inválido. Envie uma imagem, PDF, TXT, DOCX ou áudio de até 3 MB.",
-      );
-      return;
+    F(null);
+    if(!f)return;
+    const nome=f.name.toLowerCase();
+    const pdf=nome.endsWith(".pdf");
+    if(!f.size)return E("O arquivo está vazio.");
+    if(!tipos.split(",").some(ext=>nome.endsWith(ext)))return E("Formato não aceito. Escolha PDF, imagem, TXT, DOCX ou áudio.");
+    if(f.size>(pdf?LIMITE_PDF:LIMITE_COMUM))return E(pdf?"O PDF ultrapassa 100 MB. Divida os autos em volumes menores.":"Este anexo ultrapassa 3 MB.");
+    if(f.name.length>180){
+      if(!pdf)return E("Encurte o nome do arquivo para até 180 caracteres.");
+      f=new File([f],Array.from(f.name).slice(0,86).join("")+".pdf",{type:"application/pdf"});
     }
     F(f);
   }
@@ -540,6 +547,20 @@ function Compor({
   const envio = useMutation({
     mutationFn: async () => {
       chave.current ||= crypto.randomUUID();
+      if(arquivo && arquivo.size>LIMITE_COMUM){
+        atualizar(0);
+        const envio=chave.current;
+        const tamanho=arquivo.size;
+        for(let parte=0;parte*PARTE<tamanho;parte++){
+          const bloco=arquivo.slice(parte*PARTE,(parte+1)*PARTE);
+          const base64=await ler(new File([bloco],"parte.bin"));
+          const resposta=await apiRequest("POST",url,{envio,texto,nome:arquivo.name,tamanho,parte,base64});
+          const {completo}=await resposta.json();
+          atualizar(Math.min(100,Math.floor((parte+1)*PARTE*100/tamanho)));
+          if(completo)return;
+        }
+        throw Error("Envio incompleto. Tente novamente.");
+      }
       const anexo = arquivo
         ? { nome: arquivo.name, base64: await ler(arquivo) }
         : undefined;
@@ -580,6 +601,7 @@ function Compor({
               <X size={18} />
             </button>
           </div>
+          {envio.isPending && arquivo.size>LIMITE_COMUM && <progress className="w-full" aria-label="Envio do PDF" max={100} value={progresso}/>}
           {previa && <audio controls className="w-full h-10" src={previa} />}
         </div>
       )}
@@ -665,8 +687,8 @@ function Compor({
       </div>
       <p className="text-xs text-muted-foreground">
         {envio.isPending
-          ? "Enviando…"
-          : "Imagem, PDF, TXT, Word (.docx) ou áudio · Até 3 MB"}
+          ? arquivo && arquivo.size>LIMITE_COMUM ? "Enviando PDF · "+progresso+"%" : "Enviando…"
+          : "PDF até 100 MB · Imagem, TXT, Word (.docx) ou áudio até 3 MB"}
       </p>
     </form>
   );
