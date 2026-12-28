@@ -63,6 +63,13 @@ export async function consultarPagamento(
     await registrarPagamento(db, pi, live);
     return { resultado: pi.status === "succeeded" ? "pago" : "cancelado" };
   }
+  if (pi.payment_method_types?.includes("pix") && pi.status !== "processing") {
+    const qr = pi.next_action?.pix_display_qr_code;
+    const url = qr?.hosted_instructions_url;
+    if (pi.status === "requires_action" && url && (!qr?.expires_at || qr.expires_at > Date.now()/1000))
+      return { resultado: "pix", pixUrl: url };
+    return { resultado: "pixIncompleto" };
+  }
   if (pi.status === "requires_payment_method" && pi.last_payment_error) {
     return {
       repetir: podeRepetir(pi),
@@ -274,6 +281,7 @@ export async function retomarPagamento(
     pi.amount !== valor ||
     pi.currency !== "brl" ||
     pi.livemode !== live ||
+    pi.payment_method_types?.includes("pix") ||
     pi.status !== "requires_payment_method" ||
     !pi.last_payment_error ||
     !pi.client_secret ||
@@ -341,7 +349,7 @@ export async function prepararPedido(
     order.estado !== "pendente"
   )
     throw Error("pedido");
-  return iniciarPagamento(db, stripe, live, order, customer, metodo);
+  return iniciarPagamento(db, stripe, live, order, customer, metodo, body.pix === true);
 }
 
 export async function pagarOrcamento(
@@ -351,6 +359,7 @@ export async function pagarOrcamento(
   assinatura: string,
   id: string,
   live: boolean,
+  pix = false,
 ) {
   const schema = billingSchema(live);
   const order = (
@@ -361,7 +370,7 @@ export async function pagarOrcamento(
   ).rows[0];
   if (!order || order.estado !== "pendente") throw Error("pedido");
   const { customer, metodo } = await cartaoAssinatura(stripe, assinatura, live);
-  return iniciarPagamento(db, stripe, live, order, customer, metodo);
+  return iniciarPagamento(db, stripe, live, order, customer, metodo, pix);
 }
 async function iniciarPagamento(
   db: Pool,
@@ -370,6 +379,7 @@ async function iniciarPagamento(
   order: { id: string; valor: number; pagamento: string | null; criado: Date },
   customer: string,
   metodo: string,
+  pix: boolean,
 ) {
   const schema = billingSchema(live);
   if (
@@ -384,10 +394,12 @@ async function iniciarPagamento(
           amount: order.valor,
           currency: "brl",
           customer,
-          payment_method: metodo,
-          payment_method_types: ["card"],
+          ...(pix ? {payment_method_types: ["pix"]} : {
+            payment_method: metodo,
+            payment_method_types: ["card"],
+            statement_descriptor_suffix: "PRAZZO",
+          }),
           metadata: { pedido: order.id },
-          statement_descriptor_suffix: "PRAZZO",
           description: "PRAZZO • Serviço avulso",
         },
         { idempotencyKey: order.id },
@@ -395,6 +407,7 @@ async function iniciarPagamento(
   if (
     pi.livemode !== live ||
     pi.currency !== "brl" ||
+    !pi.payment_method_types.includes(pix ? "pix" : "card") ||
     pi.amount !== order.valor ||
     pi.metadata.pedido !== order.id ||
     pi.customer !== customer
@@ -408,5 +421,6 @@ async function iniciarPagamento(
   if (pi.status === "succeeded" || pi.status === "processing")
     return { aguarde: true, pedido: order.id };
   if (!pi.client_secret || pi.status === "canceled") throw Error("pagamento");
+  if (pix) return {pix:true, pedido:order.id, secret:pi.status === "requires_payment_method" ? pi.client_secret : undefined};
   return { secret: pi.client_secret, metodo, pedido: order.id };
 }

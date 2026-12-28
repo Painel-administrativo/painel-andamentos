@@ -369,6 +369,9 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
+      if (["comprar","aceitar"].includes(acao) && req.body.pix !== undefined &&
+          (typeof req.body.pix !== "boolean" || (req.body.pix && process.env.VITE_PIX_AVULSO !== "true")))
+        return res.status(400).json({error:"Forma de pagamento indisponível. Atualize a página."});
       if (admin && acao === "propor")
         return res.json(await negociar(db, u.id, true, c.live, req.body));
       if (!admin && acao === "atualizar-djen") {
@@ -482,6 +485,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
               ativo.assinatura,
               pedido,
               c.live,
+              req.body.pix === true,
             )),
             publica: c.publishable,
           });

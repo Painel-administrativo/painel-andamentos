@@ -1,3 +1,4 @@
+import {usePixAvulso,pixAtivo} from "./PixAvulso";
 import { Avisos } from "./Avisos";
 import { Documentos } from "./Empresa";
 import { SolicitarOrcamento } from "./SolicitarOrcamento";
@@ -105,6 +106,8 @@ const post = async (url: string, body: unknown) =>
   (await apiRequest("POST", url, body)).json();
 
 const avisos: Record<string, string> = {
+  pix: "Pix pendente. Abra o QR Code e pague pelo aplicativo do banco.",
+  pixIncompleto: "Pix expirado ou não gerado. Consulte o pagamento antes de cancelar a tentativa.",
   pago: "Pagamento autorizado e confirmado. O pedido foi recebido.",
   entregue: "Pagamento confirmado. Serviço entregue.",
   recusado:
@@ -360,7 +363,7 @@ function SituacaoPedido({
     retry: false,
     gcTime: 0,
     queryFn: async () => {
-      const { resultado, repetir } = await post(url, {
+      const { resultado, repetir, pixUrl } = await post(url, {
         acao: "consultar-pagamento",
         id: pedido.id,
         live,
@@ -369,7 +372,7 @@ function SituacaoPedido({
         void queryClient.invalidateQueries({ queryKey: [url] });
         void queryClient.invalidateQueries({ queryKey: ["catalogo"] });
       }
-      return { resultado: resultado as string, repetir: repetir === true };
+      return { pixUrl, resultado: resultado as string, repetir: repetir === true };
     },
   });
   const estado = pendente
@@ -384,6 +387,8 @@ function SituacaoPedido({
       ) : (
         <AvisoPagamento resultado={estado} live={live} />
       )}
+      {!cliente && pendente && estado==="pix" && consulta.data?.pixUrl &&
+        <Button asChild><a href={consulta.data.pixUrl} target="_blank" rel="noopener noreferrer">Abrir QR Code Pix</a></Button>}
       {!cliente && pendente && ["recusado", "falhou"].includes(estado) && (
         <RetomarPagamento
           pedido={pedido}
@@ -588,6 +593,7 @@ export function StripePortal({
 
   const url = api + (cliente ? "?cliente=" + cliente : "");
   const origem = useRef<HTMLButtonElement | null>(null);
+  const pagamento = usePixAvulso();
   const [revisao, revisar] = useState<{
     live: boolean;
     processo: Processo;
@@ -707,6 +713,11 @@ export function StripePortal({
       if (r.url) window.location.assign(r.url);
       if (body.acao === "comprar") {
         let resultado = "aguardando";
+        if (dados.pix === true) {
+          try { if (r.secret) await pagamento.confirmar(r); }
+          catch { return {pedido:r.pedido, resultado:"pixIncompleto"}; }
+          return {pedido:r.pedido, resultado:"aguardando"};
+        }
         if (r.secret) {
           try {
             const stripe = await (
@@ -732,6 +743,7 @@ export function StripePortal({
     onSuccess: (_, b) => {
       if (b.acao === "comprar") {
         if (b.arquivo === anexo) anexar(null);
+        pagamento.limpar();
         navegar("Pedidos");
         void queryClient.invalidateQueries({
           queryKey: ["status-pagamento", url],
@@ -973,8 +985,7 @@ export function StripePortal({
             {live
               ? "A assinatura será renovada mensalmente até o cancelamento."
               : "Use cartão de teste."}{" "}
-            O cartão da assinatura será usado para os serviços que você
-            confirmar separadamente.
+            Os serviços avulsos são pagos separadamente, após sua confirmação.
           </p>
         )}
         <Documentos />
@@ -1487,6 +1498,7 @@ export function StripePortal({
                       onClick={(event) => {
                         if (!escolhido || !s.valor) return;
                         origem.current = event.currentTarget;
+                        pagamento.limpar();
                         revisar({
                           live,
                           processo: escolhido,
@@ -1535,7 +1547,7 @@ export function StripePortal({
                       <AlertDialogDescription>
                         Confira o serviço e o processo.{" "}
                         {live
-                          ? "Ao confirmar, você autoriza a cobrança no cartão cadastrado."
+                          ? pagamento.pix ? "Gere o código e abra o QR Code na aba Pedidos." : "Ao confirmar, você autoriza a cobrança no cartão cadastrado."
                           : "Esta simulação não gera cobrança real."}
                       </AlertDialogDescription>
                     </div>
@@ -1581,7 +1593,7 @@ export function StripePortal({
                         </div>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 text-sm">
+                    {pixAtivo ? pagamento.campos : <div className="flex items-center gap-3 text-sm">
                       <CreditCard
                         aria-hidden
                         className="size-5 shrink-0 text-muted-foreground"
@@ -1592,7 +1604,7 @@ export function StripePortal({
                           Pagamento único, separado da mensalidade
                         </p>
                       </div>
-                    </div>
+                    </div>}
                     <div className="flex items-center justify-between border-t pt-4">
                       <span className="text-sm font-medium">
                         {live ? "Total a pagar" : "Total da simulação"}
@@ -1622,7 +1634,7 @@ export function StripePortal({
                         className="sm:flex-1"
                         disabled={
                           m.isPending ||
-                          revisao.live !== live ||
+                          !pagamento.valido || revisao.live !== live ||
                           !ativo ||
                           !servicos.some(
                             (s) =>
@@ -1634,14 +1646,14 @@ export function StripePortal({
                         onClick={() =>
                           m.mutate({
                             ...revisao,
-                            acao: "comprar",
+                            acao: "comprar", pix: pagamento.pix,
                             processo: revisao.processo.id,
                           })
                         }
                       >
                         <ShieldCheck aria-hidden className="size-4 mr-2" />
                         {live
-                          ? `Pagar ${reais(revisao.valor)}`
+                          ? pagamento.pix ? "Gerar Pix" : `Pagar ${reais(revisao.valor)}`
                           : "Simular pagamento"}
                       </AlertDialogAction>
                     </div>
