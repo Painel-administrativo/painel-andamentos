@@ -1,3 +1,4 @@
+import { janelaDjen } from "../server/djen-cliente";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -22,16 +23,24 @@ async function run(responses: Array<Response | Error>, options: { processes?: nu
   let requests = 0;
   const logs: string[] = [];
   const sandbox = {
-    currentActor: () => ({system:false}),
+    currentActor: () => ({ system: false }),
     app: { post(_path: string, callback: unknown) { handler = callback; } },
-    pool: { async query() { return { rows: Array.from({ length: count }, (_, i) => ({
-      id: i + 1, numero: "50011467620204025115", apelido: "Processo de teste",
-    })) }; } },
-    storage: { async inserirPublicacoes(_id: number, items: unknown[]) {
-      writes++;
-      if (options.storageError) throw new Error("sensitive database detail");
-      return { inseridas: options.inserted ?? items.length };
-    } },
+    pool: {
+      async query() {
+        return {
+          rows: Array.from({ length: count }, (_, i) => ({
+            id: i + 1, numero: "50011467620204025115", apelido: "Processo de teste",
+          }))
+        };
+      }
+    },
+    storage: {
+      async inserirPublicacoes(_id: number, items: unknown[]) {
+        writes++;
+        if (options.storageError) throw new Error("sensitive database detail");
+        return { inseridas: options.inserted ?? items.length };
+      }
+    },
     async fetch(url: string, init: any) {
       assert(url.includes("itensPorPagina=50"));
       assert.equal(init.method, "GET");
@@ -42,7 +51,7 @@ async function run(responses: Array<Response | Error>, options: { processes?: nu
       return response;
     },
     normalizarNumero: (number: string) => number.replace(/\D/g, ""),
-    lerRespostaDjen, DjenResponseError, URLSearchParams,
+    lerRespostaDjen, DjenResponseError, URLSearchParams, janelaDjen,
     setTimeout(callback: () => void) { callback(); },
     console: { error(...args: unknown[]) { logs.push(args.join(" ")); } },
   };
