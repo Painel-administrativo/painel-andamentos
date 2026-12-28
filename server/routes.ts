@@ -1,3 +1,4 @@
+import { revisaoPlay } from "./revisao-play";
 import { registrarAvisos } from "./avisos";
 import {calendarioPublicacao} from "./calendario-publicacao";
 import {registrarPerfil} from "./perfil";
@@ -128,6 +129,7 @@ export async function registerRoutes(
     },
   },undefined,undefined,accessRepository(systemPool)));
 
+  app.use("/api", revisaoPlay);
   registrarUsuarios(app,systemPool);
   app.use('/api',(req,res,next)=>{
    if(!permitirOperacaoPortal(currentActor(),req.method,req.originalUrl.split('?')[0])){res.status(403).json({error:'Esta operação não está disponível para sua conta.'});return;}
