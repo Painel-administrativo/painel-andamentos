@@ -4,13 +4,14 @@
 //  - Navegações (HTML): network-first com fallback pro cache (sempre pega versão nova quando online)
 //  - API (/api/, /port/5000/): sempre rede (dados sempre frescos, nunca em cache)
 
-const CACHE_VERSION = "v15-avisos";
+const CACHE_VERSION = "v16-play";
 const CACHE_NAME = `painel-andamentos-${CACHE_VERSION}`;
 
 // Precache mínimo — o resto é cacheado sob demanda
 const PRECACHE_URLS = [
   "/",
-  "/manifest.json",
+  "/manifest.webmanifest",
+  "/icon-mono.png",
   "/icon-source.svg",
   "/prazzo-logo.svg",
   "/icon-192.png",
@@ -44,6 +45,7 @@ self.addEventListener("fetch", (event) => {
 
   // Nunca cacheia chamadas da API — sempre rede
   if (
+    url.pathname.startsWith("/.well-known/") ||
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/port/") ||
     url.hostname.includes("datajud")
@@ -84,7 +86,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", event => {
   event.waitUntil(self.registration.showNotification("PRAZZO · Avisos da carteira", {
     body: "Confira novas publicações ou lembretes de prazo no painel.",
-    icon: "/icon-192.png", tag: "prazzo-avisos", renotify: true
+    icon: "/icon-192.png", badge: "/icon-mono.png", tag: "prazzo-avisos", renotify: true
   }));
 });
 self.addEventListener("notificationclick", event => {
