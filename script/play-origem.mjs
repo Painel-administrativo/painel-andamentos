@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import { origemPlay } from "../client/src/lib/play.ts";
+const root = "https://prazzo.app.br/";
+const store = new Map();
+const tab = { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) };
+assert.equal(origemPlay(root, "", tab), false);
+assert.equal(origemPlay(root, "android-app://br.app.prazzo.twa.fake", tab), false);
+assert.ok(origemPlay(root + "?origem=play", "", tab));
+assert.ok(origemPlay(root + "?login=success", "", tab));
+store.clear();
+assert.ok(origemPlay(root, "android-app://br.app.prazzo.twa/", tab));

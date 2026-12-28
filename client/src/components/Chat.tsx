@@ -1,3 +1,4 @@
+import { play } from "@/lib/play";
 import { cnjRelatorio } from "@shared/relatorios";
 import { PARTE, LIMITE_COMUM, LIMITE_PDF } from "@shared/chat-pdf";
 import { Proposta, type Orcamento } from "./Proposta";
@@ -369,12 +370,12 @@ export function Conversa({ cliente }: { cliente?: Cliente }) {
                     {m.texto.slice(m.texto.indexOf("\n\n")+2)}
                   </p>}
                 </div>
-              ) : m.texto && (
+              ) : play && m.orcamento ? <p>Registro de atendimento</p> : m.texto && (
                 <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {m.texto}
                 </p>
               )}
-              {m.orcamento && (
+              {!play && m.orcamento && (
                 <Proposta o={m.orcamento} cliente={cliente?.id} />
               )}
               {m.nome && <Arquivo m={m} url={url + sep + "arquivo=" + m.id} />}

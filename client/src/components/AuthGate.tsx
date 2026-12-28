@@ -1,3 +1,4 @@
+import { play } from "@/lib/play";
 import Apresentacao from "@/pages/Apresentacao";
 import { Documentos, Empresa } from "./Empresa";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
@@ -238,7 +239,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={()=>{modo(null);setError("");setAviso("");setInicio(false);}}>Voltar para entrar</Button>
     </form>
   </main>;
-  if (apresentar) return <Apresentacao/>;
+  if (!play && apresentar) return <Apresentacao/>;
+  if(play && session?.role==="admin") return <main className="p-6">O aplicativo é destinado aos clientes. <Button onClick={logout}>Sair</Button></main>;
   if (session) return <AuthContext.Provider value={{ logout, busy,user:session }} key={session.uid}>
     <div className="flex min-h-screen min-h-dvh flex-col app-backdrop">
       {error && <div role="alert" className="bg-destructive text-destructive-foreground p-3 text-center">{error}</div>}
@@ -274,8 +276,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       </main><Empresa />
     </div>;
   }
-  if (inicio && !aviso && !error) return <Apresentacao/>;
-  return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop"><a className="mx-auto mt-4 text-sm text-primary underline" href="#/conhecer">Voltar à apresentação</a><main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
+  if (!play && inicio && !aviso && !error) return <Apresentacao/>;
+  return <div className="flex min-h-screen min-h-dvh flex-col app-backdrop">{!play && <a className="mx-auto mt-4 text-sm text-primary underline" href="#/conhecer">Voltar à apresentação</a>}<main className="flex-1 grid place-items-center text-foreground p-5 sm:p-8">
     <div className="grid w-full max-w-5xl items-center gap-10 lg:grid-cols-[1fr_minmax(0,28rem)]">
     <div className="hidden lg:block space-y-8 pr-6">
       <div className="flex items-center gap-3"><BrandMark size={48} /><div>
