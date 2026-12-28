@@ -1,3 +1,4 @@
+import { configured,verifyPlay } from "./play-billing";
 import { negociar, Conflito } from "./orcamentos";
 import { origemPainel } from "./origem";
 import { anexarPedido, documentoPedido, entregar } from "./entrega";
@@ -109,20 +110,23 @@ async function conferir(
   return sub;
 }
 // Reconciliar em lotes antes da coleta, inclusive se um webhook atrasar.
-export async function verificarRenovacoes(db: Pool, apos: string) {
+export async function verificarRenovacoes(db: Pool, apos: string, oidc?:string) {
   const c = config();
   if (!c) throw Error("Stripe indisponível");
   const planos = (
     await db.query(
-      `SELECT id,assinatura FROM ${billingSchema(c.live)}.painel_planos
+      `SELECT id,cliente_id,assinatura,sessao FROM ${billingSchema(c.live)}.painel_planos
  WHERE NOT encerrada AND assinatura IS NOT NULL AND id>$1
- AND (proxima IS NULL OR proxima<=now() OR estado NOT IN ('active','trialing'))
+ AND (assinatura LIKE 'play:%' OR proxima IS NULL OR proxima<=now() OR estado NOT IN ('active','trialing'))
  ORDER BY id LIMIT 5`,
       [apos],
     )
   ).rows;
   const resultados = await Promise.allSettled(
-    planos.map((p) => conferir(db, c, p.assinatura)),
+    planos.map(async (p) => {
+      if(c.live && p.assinatura.startsWith("play:"))return verifyPlay(db,p.cliente_id,p.sessao.slice(5),oidc,true);
+      return conferir(db,c,p.assinatura);
+    }),
   );
   return {
     cursor: planos.length === 5 ? planos.at(-1).id : null,
@@ -361,6 +365,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           ativo: true,
           live: c.live,
           primeira,
+          playDisponivel: !admin && c.live && configured() && !!req.get("x-vercel-oidc-token"),
           ...(await painel(db, u.id, admin, c.live)),
           curadoriasUsadas: (await db.query(
             `SELECT numero FROM ${schema}.painel_curadorias_gratis WHERE cliente_id=$1 ORDER BY vaga`,[u.id]
@@ -369,6 +374,15 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
       }
       if (req.get("origin") !== c.origin) return res.sendStatus(403);
       const { acao, id } = req.body;
+      if(acao==="play-verificar"){
+        if(admin||!c.live||!configured())return res.sendStatus(403);
+        try {
+          const ativo=await verifyPlay(db,u.id,req.body.token,req.get("x-vercel-oidc-token"));
+          return res.json({ativo});
+        }catch{
+          return res.status(409).json({error:"Não foi possível vincular a compra. Verifique a conta e restaure a assinatura."});
+        }
+      }
       if (["comprar","aceitar"].includes(acao) && req.body.pix !== undefined &&
           (typeof req.body.pix !== "boolean" || (req.body.pix && process.env.VITE_PIX_AVULSO === "false")))
         return res.status(400).json({error:"Forma de pagamento indisponível. Atualize a página."});
@@ -473,6 +487,8 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
           return res
             .status(403)
             .json({ error: "Ative a assinatura para continuar." });
+        if (ativo.assinatura?.startsWith("play:") && ["comprar","aceitar","retomar-pagamento"].includes(acao))
+          return res.status(409).json({error:"Este plano não possui cartão da Stripe vinculado."});
         if (acao === "orcamento")
           return res.json(await negociar(db, u.id, false, c.live, req.body));
         if (acao === "aceitar") {
@@ -566,6 +582,7 @@ export function registrarStripe(app: Express, db: Pool, gravar: GravarDjen) {
         )
       ).rows[0];
       if (!row) return res.sendStatus(404);
+      if (row.assinatura?.startsWith("play:")) return res.status(409).json({error:"Gerencie a assinatura pelo Google Play."});
       if (
         !admin &&
         row.assinatura &&

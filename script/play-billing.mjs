@@ -1,0 +1,10 @@
+import assert from "node:assert/strict";
+import { entitlement, verifyPlay } from "../server/play-billing.ts";
+const item = { productId: "prazzo_mensal", offerDetails: { basePlanId: "mensal" }, expiryTime: new Date(Date.now() + 3600000).toISOString() };
+const receipt = { subscriptionState: "SUBSCRIPTION_STATE_ACTIVE", lineItems: [item], acknowledgementState: "ACKNOWLEDGEMENT_STATE_PENDING" };
+assert.ok(entitlement(receipt, false).active);
+for (const status of ["EXPIRED", "PENDING", "ON_HOLD", "PAUSED"]) assert.ok(!entitlement({ ...receipt, subscriptionState: "SUBSCRIPTION_STATE_" + status }, false).active);
+assert.ok(!entitlement({ ...receipt, lineItems: [{ ...item, expiryTime: "2020-01-01" }] }, false).active);
+assert.throws(() => entitlement({ ...receipt, testPurchase: {} }, false));
+assert.throws(() => entitlement({ ...receipt, lineItems: [{ ...item, productId: "errado" }] }, false));
+await assert.rejects(verifyPlay({}, "demo", "", undefined));

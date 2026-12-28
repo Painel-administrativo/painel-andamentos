@@ -491,7 +491,7 @@ export async function registerRoutes(
     let logId: string | undefined;
     try {
       if(currentActor()?.system && req.query.renovacoes!==undefined){
-        return res.json(await verificarRenovacoes(systemPool,z.string().uuid().parse(req.query.renovacoes)));
+        return res.json(await verificarRenovacoes(systemPool,z.string().uuid().parse(req.query.renovacoes),req.get("x-vercel-oidc-token")));
       }
       const limite = Math.min(50, Math.max(1, parseInt(String(req.query.limite ?? "20"), 10) || 20));
       const offset = Math.max(0, parseInt(String(req.query.offset ?? "0"), 10) || 0);

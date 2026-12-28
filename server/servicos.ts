@@ -110,7 +110,7 @@ export async function painel(
   ).rows;
   const plano = (
     await db.query(
-      `SELECT id,estado,proxima,encerrada,
+      `SELECT id,estado,proxima,encerrada, (assinatura LIKE 'play:%') AS play,
  (assinatura IS NOT NULL AND proxima IS NOT NULL AND proxima>now() AND NOT encerrada AND estado IN ('active','trialing')) AS vigente
  FROM ${schema}.painel_planos WHERE cliente_id=$1 ORDER BY encerrada,criado DESC LIMIT 1`,
       [u],
