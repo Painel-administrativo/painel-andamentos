@@ -1,3 +1,4 @@
+import {usePixAvulso} from "./PixAvulso";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -26,6 +27,7 @@ const api = "/api/portal/stripe";
 const reais = (n: number) =>
   (n / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
+  const pagamento = usePixAvulso();
   const [aberto, abrir] = useState(false);
   const [descricao, D] = useState(o.descricao ?? ""),
     [prazo, P] = useState(o.prazo ?? ""),
@@ -52,12 +54,13 @@ export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
       const r = await (
         await apiRequest("POST", api, {
           ...base,
-          acao: "aceitar",
+          acao: "aceitar", pix: pagamento.pix,
           valor: o.valor,
           proposta: o.proposta,
         })
       ).json();
-      if (r.secret) {
+      if (pagamento.pix && r.secret) await pagamento.confirmar(r);
+      else if (r.secret) {
         const stripe = await (
           await import("@stripe/stripe-js")
         ).loadStripe(r.publica);
@@ -75,6 +78,7 @@ export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
           live: o.live,
         })
       ).json();
+      if(status.resultado==="pix") return "Abra o QR Code Pix na aba Pedidos para concluir o pagamento.";
       return status.resultado === "pago"
         ? "Pagamento confirmado."
         : "Confira o andamento em Pedidos. Não repita a cobrança.";
@@ -119,6 +123,7 @@ export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
           disabled={m.isPending}
           className="h-auto whitespace-normal"
           onClick={() => {
+            pagamento.limpar();
             m.reset();
             abrir(true);
           }}
@@ -141,7 +146,7 @@ export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
           <DialogDescription>
             {cliente
               ? "O cliente poderá conferir os termos no chat antes de pagar."
-              : "Pagamento único no cartão cadastrado, separado da mensalidade."}
+              : "Pagamento único, separado da mensalidade."}
           </DialogDescription>
           <p className="font-semibold text-sm whitespace-pre-line [overflow-wrap:anywhere]">
             {o.resumo}
@@ -209,10 +214,11 @@ export function Proposta({ o, cliente }: { o: Orcamento; cliente?: string }) {
               <p className="[overflow-wrap:anywhere]">
                 Prazo de entrega · {o.prazo}
               </p>
-              <Button disabled={m.isPending} onClick={() => m.mutate()}>
+              {pagamento.campos}
+              <Button disabled={m.isPending || !pagamento.valido} onClick={() => m.mutate()}>
                 {m.isPending
                   ? "Confirmando…"
-                  : (o.live
+                  : pagamento.pix ? "Gerar Pix de " + reais(o.valor!) : (o.live
                       ? "Autorizar pagamento de "
                       : "Simular pagamento de ") + reais(o.valor!)}
               </Button>
