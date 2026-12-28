@@ -38,12 +38,12 @@ export function Campos({
           pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" title="Digite a data no formato DD/MM/AAAA"
           value={dados.nascimento.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3/$2/$1")}
           onChange={(e) => {
-            const raw=e.target.value;
-            const digitos=raw.replace(/\D/g,"").slice(0,8);
-            const data=digitos.length===8
-              ? digitos.slice(4)+"-"+digitos.slice(2,4)+"-"+digitos.slice(0,2)
-              : digitos.replace(/^(\d{2})(\d)/,"$1/$2").replace(/^(\d{2}\/\d{2})(\d)/,"$1/$2");
-            mudar({...dados,nascimento:/^\d{4}-\d{2}-\d{2}$/.test(raw)?raw:data});
+            const raw = e.target.value;
+            const digitos = raw.replace(/\D/g, "").slice(0, 8);
+            const data = digitos.length === 8
+              ? digitos.slice(4) + "-" + digitos.slice(2, 4) + "-" + digitos.slice(0, 2)
+              : digitos.replace(/^(\d{2})(\d)/, "$1/$2").replace(/^(\d{2}\/\d{2})(\d)/, "$1/$2");
+            mudar({ ...dados, nascimento: /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : data });
           }}
         />
       </label>
@@ -77,10 +77,10 @@ export function Campos({
         WhatsApp com DDD
         <Input type="tel" autoComplete="tel" maxLength={50}
           placeholder="(21) 99999-9999" value={dados.whatsapp}
-          onChange={e=>mudar({...dados,whatsapp:e.target.value})}
-          onBlur={e=>{
-            const n=whatsappPerfil(e.target.value);
-            if(n) mudar({...dados,whatsapp:formatarWhatsApp(n)});
+          onChange={e => mudar({ ...dados, whatsapp: e.target.value })}
+          onBlur={e => {
+            const n = whatsappPerfil(e.target.value);
+            if (n) mudar({ ...dados, whatsapp: formatarWhatsApp(n) });
           }}
         />
       </label>
@@ -199,6 +199,7 @@ export function Perfil({
         <DialogDescription>
           Confira seus dados de identificação.
         </DialogDescription>
+        {!cliente && <a className="underline underline-offset-4" href="/excluir-conta.html">Excluir minha conta</a>}
         {q.isError ? (
           <p role="alert">Não foi possível abrir o cadastro.</p>
         ) : q.isFetching || !q.data ? (

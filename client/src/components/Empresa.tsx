@@ -5,6 +5,7 @@ export function Documentos() {
     <nav aria-label="Documentos do PRAZZO" className="flex flex-wrap justify-center gap-x-5 gap-y-2 py-2 text-sm font-medium text-foreground">
       <a className="underline underline-offset-4" href="/privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade</a>
       <a className="underline underline-offset-4" href="/termos.html" target="_blank" rel="noopener noreferrer">Termos de Uso</a>
+      <a className="underline underline-offset-4" href="/excluir-conta.html">Excluir minha conta</a>
     </nav>
   );
 }
