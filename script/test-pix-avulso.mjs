@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pagarOrcamento, consultarPagamento } from "../server/servicos.ts";
+import { prepararPedido, pagarOrcamento, consultarPagamento } from "../server/servicos.ts";
 import { params } from "../server/stripe.ts";
 
 const checkout = params("abc", "example@example.org", "https://example.org");
@@ -49,3 +49,16 @@ pi.amount_received = 500;
 assert.equal((await check()).resultado, "pago");
 assert.equal(order.estado, "pago");
 console.log("Pix avulso OK");
+
+const catalog = {id, valor:500, servico:id, processo:1, observacao:"", instrucoes:""};
+Object.assign(order, catalog, {estado:"pendente", pagamento:null});
+assert.equal((await prepararPedido(db, stripe, "user", "sub", {...catalog,pix:true})).pix, true);
+assert.equal(order.estado, "pendente");
+order.pagamento = null;
+stripe.paymentIntents.create = async data => {
+  assert.equal(data.payment_method, card);
+  assert.deepEqual(data.payment_method_types, ["card"]);
+  return {...data, id:"pi_card", client_secret:"secret", status:"requires_confirmation", livemode:false};
+};
+assert.equal((await prepararPedido(db, stripe, "user", "sub", catalog)).metodo, card);
+console.log("Catálogo Pix e cartão OK");

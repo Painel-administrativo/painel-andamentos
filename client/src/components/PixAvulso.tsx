@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-export const pixAtivo = import.meta.env.VITE_PIX_AVULSO === "true";
+export const pixAtivo = import.meta.env.VITE_PIX_AVULSO !== "false";
 export function usePixAvulso() {
   const [pix, escolher] = useState(false);
   const [name, nome] = useState("");
