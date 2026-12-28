@@ -1,3 +1,5 @@
+import { PlayPlan } from "./PlayPlan";
+import {play} from "@/lib/play";
 import {usePixAvulso,pixAtivo} from "./PixAvulso";
 import { Avisos } from "./Avisos";
 import { Documentos } from "./Empresa";
@@ -69,11 +71,11 @@ type Processo = {
 };
 type Dados = {
   curadoriasUsadas?: string[];
-  ativo: boolean;
+  demonstracao?:boolean; playDisponivel?:boolean; ativo: boolean;
   live: boolean;
   primeira: boolean;
   falhaFinal?: boolean;
-  plano?: { vigente: boolean; id: string; estado: string; proxima: string };
+  plano?: { play?:boolean; vigente: boolean; id: string; estado: string; proxima: string };
   servicos: Servico[];
   pedidos: Pedido[];
   processos: Processo[];
@@ -776,6 +778,7 @@ export function StripePortal({
       </>
     );
   const { plano: r, primeira, processos, servicos, pedidos } = q.data;
+  const viaPlay=play || !!r?.play || !!q.data.demonstracao;
   const ativo = !!r?.vigente;
   const falhou =
     q.data.falhaFinal || (!!r && ["unpaid", "past_due"].includes(r.estado));
@@ -824,7 +827,7 @@ export function StripePortal({
             />
             <div className="relative">
               <p className="text-xs uppercase tracking-widest text-cyan-200 font-semibold">
-                Área do cliente
+                {q.data.demonstracao?"Demonstração · somente leitura":"Área do cliente"}
               </p>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight mt-2">
                 Meus processos
@@ -838,7 +841,7 @@ export function StripePortal({
                     ? "Aguardando confirmação"
                     : nomes[r.estado] || r.estado
                   : "Ver plano mensal"}{" "}
-                · {live ? "Stripe" : "Stripe em teste"}
+                {!viaPlay && (live ? "· Stripe" : "· Stripe em teste")}
               </button>
             </div>
             <div className="relative grid w-full grid-cols-3 gap-2 sm:w-auto sm:gap-3">
@@ -876,7 +879,7 @@ export function StripePortal({
                 className={`flex items-center justify-center flex-col sm:flex-row gap-1 sm:gap-2 py-2.5 rounded-lg text-[11px] sm:text-sm font-medium transition-all ${aba === nome ? "bg-card text-foreground shadow-sm ring-1 ring-border/60 dark:bg-secondary [&_svg]:text-primary" : "text-muted-foreground hover:text-foreground hover:bg-card/50"}`}
               >
                 <Icon aria-hidden size={17} />
-                {nome}
+                {viaPlay && nome==="Serviços"?"Benefício":nome}
               </button>
             ))}
           </nav>
@@ -890,7 +893,7 @@ export function StripePortal({
                 Ver documentos entregues em Pedidos
               </button>
             )}
-          {suspenso && (
+          {!viaPlay && suspenso && (
             <section
               role="alert"
               className="rounded-xl border border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-100 p-4 sm:p-5 flex gap-3"
@@ -961,6 +964,7 @@ export function StripePortal({
         }
         className="rounded-xl border bg-card shadow-sm p-5 sm:p-6 space-y-3"
       >
+        {viaPlay ? <><PlayPlan plan={r} enabled={q.data.playDisponivel} demo={q.data.demonstracao}/>{ativo&&!cliente&&!q.data.demonstracao&&<Avisos/>}</> : <>
         <h2 className="text-lg font-semibold">
           Plano mensal · {live ? "Cobrança recorrente" : "Teste Stripe"}
         </h2>
@@ -1035,7 +1039,7 @@ export function StripePortal({
             {data(new Date(f.data * 1000))} · {reais(f.valor)} ·{" "}
             {nomes[f.status] || f.status}
           </p>
-        ))}
+        ))}</>}
       </div>
       {m.isPending && m.variables?.acao === "comprar" && (
         <p role="status">Confirmando o pagamento. Não repita a solicitação.</p>
@@ -1340,7 +1344,7 @@ export function StripePortal({
                             navegar("Serviços");
                           }}
                         >
-                          Solicitar serviço
+                          {viaPlay?"Curadoria gratuita":"Solicitar serviço"}
                         </Button>
                       </>
                     )}
@@ -1366,16 +1370,16 @@ export function StripePortal({
             className="bg-card p-4 sm:p-6 rounded-xl border shadow-sm space-y-4"
           >
             <h2 id="servicos" className="font-semibold text-xl">
-              Serviços avulsos
+              {viaPlay?"Curadoria incluída":"Serviços avulsos"}
             </h2>
             <p className="text-sm text-muted-foreground">
-              {!live && "Modo de teste · "}Serviços adicionais são cobrados separadamente.
+              {viaPlay?"Selecione um processo para conferir a disponibilidade da curadoria gratuita.":"Serviços adicionais são cobrados separadamente."}
             </p>
             {ativo && usadas && curadoria && <div className="rounded-xl border bg-accent/40 p-4 text-sm">
               <strong>Curadoria gratuita · {usadas.length} de 2 utilizadas</strong>
               <p>Uma solicitação por processo, em até dois processos diferentes por conta. O benefício não se renova a cada mês.</p>
               {usadas.length>0 && <p className="break-words">Processos atendidos pelo benefício · {usadas.map(n=>cnjRelatorio(n)).join(", ")}</p>}
-              {escolhido && !gratis(curadoria) && <p>Para este processo, uma nova curadoria é um serviço à parte.</p>}
+              {!viaPlay && escolhido && !gratis(curadoria) && <p>Para este processo, uma nova curadoria é um serviço à parte.</p>}
             </div>}
             {(!ativo || !processos.length) && (
               <Button
@@ -1417,7 +1421,7 @@ export function StripePortal({
                 selecionar={anexar}
               />
             )}
-            {pedidos.some(
+            {!viaPlay && pedidos.some(
               (o) => o.estado === "pendente" && o.numero === escolhido?.numero,
             ) && (
               <Button variant="outline" onClick={() => navegar("Pedidos")}>
@@ -1433,7 +1437,7 @@ export function StripePortal({
               </div>
             )}
             {servicos
-              .filter((s) => !foco || s.id === foco)
+              .filter((s) => (!viaPlay || gratis(s)) && (!foco || s.id === foco))
               .map((s) => (
                 <div
                   key={s.id}
@@ -1446,7 +1450,7 @@ export function StripePortal({
                       : s.valor
                         ? reais(s.valor)
                         : "Indisponível"}
-                    {s.observacao && (
+                    {!viaPlay && s.observacao && (
                       <small className="block whitespace-pre-wrap break-words text-muted-foreground mt-1">
                         {s.observacao}
                       </small>
@@ -1692,7 +1696,7 @@ export function StripePortal({
                 {data(new Date(o.criado))} · {cnjRelatorio(o.numero)} ·{" "}
                 {o.apelido}
               </p>
-              {(aba === "Pedidos" || cliente) && (
+              {(!viaPlay || o.estado !== "pendente") && (aba === "Pedidos" || cliente) && (
                 <SituacaoPedido
                   automatico={
                     m.data?.pedido === o.id && m.data.resultado === "recusado"

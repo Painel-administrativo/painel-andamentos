@@ -1,3 +1,4 @@
+import { play } from "@/lib/play";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
@@ -411,7 +412,7 @@ function Publicacao({
             ))}
         </details>
       )}
-      <footer className="flex gap-2 flex-wrap border-t pt-4">
+      <footer className="flex gap-2 flex-wrap border-t pt-4">{!play && <>
         <Button
           variant="outline"
           disabled={!ativo}
@@ -419,7 +420,7 @@ function Publicacao({
         >
           <ClipboardList className="size-4 mr-2" />
           Solicitar serviço
-        </Button>
+        </Button></>}
         <Button
           disabled={!ativo || !curadoria}
           onClick={() => solicitar(String(p.processo_id), ref, true)}
