@@ -2,31 +2,125 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
   "framework": null,
-  "buildCommand": "npx vite build && node script/build-api.mjs",
+  "buildCommand": "npx vite build && node script/build-api.mjs && node script/play-assetlinks.mjs",
   "installCommand": "npm install --ignore-scripts",
   "outputDirectory": "dist/public",
-  "regions": ["gru1"],
+  "regions": [
+    "gru1"
+  ],
   "functions": {
     "api/index.js": {
       "maxDuration": 60
     }
   },
   "headers": [
-    { "source": "/(.*)", "headers": [
-      { "key": "X-Content-Type-Options", "value": "nosniff" },
-      { "key": "Referrer-Policy", "value": "no-referrer" },
-      { "key": "X-Frame-Options", "value": "DENY" }
-    ]},
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
   ],
   "redirects": [
-    { "source": "/", "has": [{"type":"host","value":"www.prazzo.app.br"}], "destination": "https://prazzo.app.br/", "permanent": true },
-    { "source": "/:path*", "has": [{"type":"host","value":"www.prazzo.app.br"}], "destination": "https://prazzo.app.br/:path*", "permanent": true },
-    { "source": "/", "has": [{"type":"host","value":"painel-andamentos-backend.vercel.app"}], "destination": "https://prazzo.app.br/", "permanent": false },
-    { "source": "/api/auth/callback", "has": [{"type":"host","value":"painel-andamentos-backend.vercel.app"}], "destination": "https://prazzo.app.br/api/auth/callback", "permanent": false }
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.prazzo.app.br"
+        }
+      ],
+      "destination": "https://prazzo.app.br/",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.prazzo.app.br"
+        }
+      ],
+      "destination": "https://prazzo.app.br/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "painel-andamentos-backend.vercel.app"
+        }
+      ],
+      "destination": "https://prazzo.app.br/",
+      "permanent": false
+    },
+    {
+      "source": "/api/auth/callback",
+      "has": [
+        {
+          "type": "host",
+          "value": "painel-andamentos-backend.vercel.app"
+        }
+      ],
+      "destination": "https://prazzo.app.br/api/auth/callback",
+      "permanent": false
+    }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/api", "destination": "/api/index" }
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api",
+      "destination": "/api/index"
+    }
   ]
 }
